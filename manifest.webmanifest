@@ -1,0 +1,11 @@
+{
+  "name": "دكتوري — مذاكرة المحاضرات",
+  "short_name": "دكتوري",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0E7C6B"
+}
