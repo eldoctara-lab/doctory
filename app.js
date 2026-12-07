@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.8';
+const APP_VERSION = '0.24.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -876,16 +876,21 @@ async function processPdf(file) {
         const doc = await pdfjs.getDocument({ data: buf }).promise;
         const pages = Math.min(doc.numPages, 40);
         let out = '';
+        const pageList = [];
         for (let i = 1; i <= pages; i++) {
             const page = await doc.getPage(i);
             const tc = await page.getTextContent();
-            out += tc.items.map((it) => it.str).join(' ') + '\n';
+            const ptxt = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+            out += ptxt + '\n';
+            const firstLine = (ptxt.split(/[.!?\n]/)[0] || '').slice(0, 90).trim();
+            pageList.push({ n: i, title: firstLine || ('Slide ' + i), text: ptxt });
         }
         out = out.replace(/\s+/g, ' ').trim();
         if (out.length < 80) throw new Error('الملف ده مش فيه نص كفاية (غالبًا صور ممسوحة). ارفع PDF فيه نص، أو سجّل المحاضرة بالصوت.');
         await callApi('/use', {});
         const data = await analyzeText(out.slice(0, 90000));
         data.transcript = out;
+        data.pages = pageList;
         lecture.data = data;
         lecture.title = data.title || lecture.title;
         lecture.status = 'ready';
@@ -2628,6 +2633,234 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
     ctx2d.fillText('Doctory', M, H - Math.round(H * 0.05));
 }
 
+
+/* ---------------- فيديو الشرح: سكريبت + صوت + سلايدات ---------------- */
+
+function chunkText(s, max) {
+    const words = String(s || '').split(/\s+/).filter(Boolean);
+    const out = [];
+    let cur = '';
+    words.forEach((w) => {
+        if ((cur + ' ' + w).trim().length > max && cur) { out.push(cur); cur = w; }
+        else cur = (cur + ' ' + w).trim();
+    });
+    if (cur) out.push(cur);
+    return out;
+}
+
+async function ttsBufferFor(text, lang, ac) {
+    const parts = chunkText(text, 190);
+    const bufs = [];
+    for (const p of parts) {
+        const url = API_BASE + '/tts?lang=' + (lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(p);
+        const r = await fetch(url);
+        if (!r.ok) throw new Error('الصوت مش متاح دلوقتي. لو الكوتا اليومية خلصت جرّب بعد شوية، واللي خلص محفوظ.');
+        const ab = await r.arrayBuffer();
+        bufs.push(await ac.decodeAudioData(ab));
+    }
+    return bufs;
+}
+
+async function buildSlideAudio(segments, onProgress) {
+    const ac = new OfflineAudioContext(1, 48000, 48000);
+    const decoded = [];
+    for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        const bufs = await ttsBufferFor(seg.text, seg.lang, ac);
+        let dur = 0;
+        bufs.forEach((b) => { dur += b.duration; });
+        decoded.push({ seg, bufs, dur });
+        if (onProgress) onProgress(i + 1, segments.length);
+    }
+    const gap = 0.25;
+    const total = decoded.reduce((n, d) => n + d.dur + gap, 0) + 0.2;
+    const off = new OfflineAudioContext(1, Math.ceil(total * 48000), 48000);
+    let t = 0.1;
+    const starts = [];
+    decoded.forEach((d) => {
+        starts.push(t);
+        d.bufs.forEach((b) => {
+            const src = off.createBufferSource();
+            src.buffer = b;
+            src.connect(off.destination);
+            src.start(t);
+            t += b.duration;
+        });
+        t += gap;
+    });
+    const rendered = await off.startRendering();
+    return { audio: rendered, starts, decoded, total };
+}
+
+async function slideScript(slide, idx, total, prevTitle, nextTitle) {
+    const r = await fetch(API_BASE + '/script', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            index: idx, total, title: slide.title || '', text: slide.text || '',
+            prev: prevTitle || '', next: nextTitle || '',
+        }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'مش قادر أكتب سكريبت الشرح.');
+    return j;
+}
+
+function explainSlides(lec) {
+    const d = lec.data || {};
+    const pages = Array.isArray(d.pages) ? d.pages : [];
+    if (pages.length) return pages.map((p, i) => ({ n: i + 1, title: p.title || ('Slide ' + (i + 1)), text: p.text || '' }));
+    const pts = (d.key_points || []).slice(0, 12);
+    if (pts.length) return pts.map((p, i) => ({ n: i + 1, title: p.term || ('Slide ' + (i + 1)), text: (p.explanation || '') + ' ' + (p.ar || '') }));
+    return [];
+}
+
+async function makeExplainVideo(lec) {
+    const slides = explainSlides(lec);
+    if (!slides.length) { toast('مفيش سلايدات أو نقاط أعمل منها فيديو.'); return; }
+    const wantOrient = (state.video && state.video.orient) || 'portrait';
+    state.video = { busy: true, pct: 1, stage: 'بجهّز السلايدات', url: '', err: '', orient: wantOrient, slide: 0, slides: slides.length };
+    render();
+    try {
+        const land = wantOrient === 'landscape';
+        const W = land ? 1280 : 720;
+        const H = land ? 720 : 1280;
+        const FPS = 24;
+        const plan = [];
+        for (let i = 0; i < slides.length; i++) {
+            state.video.stage = 'بيكتب سكريبت السلايد ' + (i + 1) + ' من ' + slides.length;
+            state.video.pct = Math.round(1 + (i / slides.length) * 20);
+            renderVideoCard();
+            const sc = await slideScript(slides[i], i + 1, slides.length, slides[i - 1] && slides[i - 1].title, slides[i + 1] && slides[i + 1].title);
+            plan.push({ slide: slides[i], script: sc });
+        }
+        const muxer = new Mp4Muxer.Muxer({
+            target: new Mp4Muxer.ArrayBufferTarget(),
+            video: { codec: 'avc', width: W, height: H },
+            audio: { codec: 'opus', sampleRate: 48000, numberOfChannels: 1 },
+            fastStart: 'in-memory',
+        });
+        const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { throw e; } });
+        venc.configure({ codec: 'avc1.42001f', width: W, height: H, bitrate: land ? 1600000 : 1300000, framerate: FPS });
+        const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { throw e; } });
+        aenc.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 64000 });
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        cv.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
+        document.body.appendChild(cv);
+        const g = cv.getContext('2d');
+        let t = 0;
+        for (let i = 0; i < plan.length; i++) {
+            const item = plan[i];
+            state.video.slide = i + 1;
+            state.video.stage = 'بيجهّز صوت السلايد ' + (i + 1) + ' من ' + plan.length;
+            renderVideoCard();
+            const built = await buildSlideAudio(item.script.segments || [], (k, n) => {
+                state.video.stage = 'صوت السلايد ' + (i + 1) + ' (' + k + '/' + n + ')';
+                renderVideoCard();
+            });
+            // audio chunks
+            const data = built.audio.getChannelData(0);
+            const step = 960;
+            for (let off = 0; off < data.length; off += step) {
+                const slice = data.subarray(off, Math.min(off + step, data.length));
+                const ad = new AudioData({
+                    format: 'f32-planar', sampleRate: 48000, numberOfFrames: slice.length,
+                    numberOfChannels: 1, timestamp: Math.round((t + off / 48000) * 1e6), data: new Float32Array(slice),
+                });
+                aenc.encode(ad);
+                ad.close();
+            }
+            // video frames
+            const dur = built.total;
+            const frames = Math.max(1, Math.round(dur * FPS));
+            for (let f = 0; f < frames; f++) {
+                const ft = (f / FPS);
+                drawExplain(g, W, H, item, built, ft);
+                const vf = new VideoFrame(cv, { timestamp: Math.round((t + ft) * 1e6), duration: Math.round(1e6 / FPS) });
+                venc.encode(vf, { keyFrame: f % (FPS * 2) === 0 });
+                vf.close();
+                if (f % 12 === 0) {
+                    state.video.pct = Math.round(21 + ((i + f / frames) / plan.length) * 78);
+                    state.video.stage = 'بيرسم السلايد ' + (i + 1) + ' من ' + plan.length;
+                    renderVideoCard();
+                }
+            }
+            t += dur;
+        }
+        await venc.flush();
+        await aenc.flush();
+        muxer.finalize();
+        try { cv.remove(); } catch (e) { /* ignore */ }
+        const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+        if (!blob.size) throw new Error('الفيديو طلع فاضي. جرّب تاني.');
+        if (state.video.url) { try { URL.revokeObjectURL(state.video.url); } catch (e) { /* ignore */ } }
+        state.video = { busy: false, pct: 100, stage: '', url: URL.createObjectURL(blob), err: '', orient: wantOrient, bytes: blob.size };
+        render();
+    } catch (e) {
+        state.video = { busy: false, pct: 0, stage: '', url: '', err: (e && e.message) || 'مش قادر أعمل الفيديو.', orient: wantOrient };
+        render();
+    }
+}
+
+function drawExplain(g, W, H, item, built, ft) {
+    const land = W > H;
+    const M = Math.round(W * 0.07);
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#0E7C6B';
+    g.fillRect(0, 0, W, 8);
+    // أي سيجمنت إحنا فيه دلوقتي
+    let cur = 0;
+    for (let i = 0; i < built.starts.length; i++) {
+        if (ft >= built.starts[i] - 0.1) cur = i;
+    }
+    const seg = (built.decoded[cur] && built.decoded[cur].seg) || { lang: 'ar', kind: 'explain', text: '' };
+    const titleSize = Math.round(W * (land ? 0.05 : 0.052));
+    g.fillStyle = '#111A18';
+    g.font = '600 ' + titleSize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
+    g.direction = 'ltr';
+    g.textAlign = 'left';
+    wrapText(item.slide.title || '', land ? 40 : 22, 2).forEach((ln, i) => {
+        g.fillText(ln, M, Math.round(H * 0.13) + i * Math.round(titleSize * 1.3));
+    });
+    // شرح عربي كبير في النص
+    const bodySize = Math.round(W * (land ? 0.032 : 0.04));
+    g.font = '400 ' + bodySize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
+    g.fillStyle = seg.lang === 'en' ? '#0E7C6B' : '#33403C';
+    g.direction = seg.lang === 'en' ? 'ltr' : 'rtl';
+    g.textAlign = seg.lang === 'en' ? 'left' : 'right';
+    const x = seg.lang === 'en' ? M : W - M;
+    let y = Math.round(H * (land ? 0.3 : 0.28));
+    wrapText(seg.text || '', land ? 60 : 34, 5).forEach((ln) => {
+        g.fillText(ln, x, y);
+        y += Math.round(bodySize * 1.75);
+    });
+    // تعليق عربي قصير تحت بمسافة أمان
+    const cap = String(item.script.caption || '');
+    if (cap) {
+        const capSize = Math.round(W * (land ? 0.026 : 0.032));
+        const capH = Math.round(capSize * 2.6);
+        const capY = H - Math.round(H * (land ? 0.16 : 0.18)) - capH;
+        g.fillStyle = '#F4F2EC';
+        g.fillRect(M, capY, W - M * 2, capH);
+        g.fillStyle = '#0E7C6B';
+        g.fillRect(M, capY, 6, capH);
+        g.fillStyle = '#44514C';
+        g.font = '400 ' + capSize + 'px "IBM Plex Sans Arabic", sans-serif';
+        g.direction = 'rtl';
+        g.textAlign = 'right';
+        wrapText(cap, land ? 55 : 28, 2).forEach((ln, i) => {
+            g.fillText(ln, W - M - 16, capY + Math.round(capSize * 1.55) + i * Math.round(capSize * 1.35));
+        });
+    }
+    g.font = '500 ' + Math.round(W * 0.02) + 'px "IBM Plex Sans Arabic", sans-serif';
+    g.fillStyle = '#8A9A96';
+    g.direction = 'ltr';
+    g.textAlign = 'left';
+    g.fillText('Slide ' + item.slide.n, M, H - Math.round(H * 0.05));
+}
+
 async function refreshLectureSummary(id) {
     const lec = state.lectures.find((l) => l.id === id);
     if (!lec || state.ui.refreshing) return;
@@ -3082,7 +3315,7 @@ document.addEventListener('click', async (e) => {
         refreshLectureSummary(btn.dataset.id);
     } else if (a === 'video') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
-        if (lec) makeLectureVideo(lec);
+        if (lec) makeExplainVideo(lec);
     } else if (a === 'speak') {
         const lec = state.lectures.find((l) => l.id === state.route.id);
         speakSummary(lec);
