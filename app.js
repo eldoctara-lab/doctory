@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.12';
+const APP_VERSION = '0.16.13';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -95,6 +95,7 @@ const state = {
     exam: { loading: false, error: '', result: null, name: '' },
     calc: { cw: '', cwMax: '', weight: '30', pass: '50', target: '85' },
     ad: { busy: false, nonce: '', left: 0, error: '' },
+    video: { busy: false, pct: 0, stage: '', url: '', err: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
@@ -1050,6 +1051,7 @@ function viewLecture(lec) {
         ['cards', 'كروت'],
         ['questions', 'أسئلة'],
         ['ask', 'اسأل المحاضرة'],
+        ['video', 'فيديو'],
         ['sheet', 'ورقة واحدة'],
         ['transcript', 'النص'],
     ];
@@ -1315,6 +1317,33 @@ function viewLecture(lec) {
                 ${answered ? `<div class="why" style="margin-top:10px">${rich(q.why || '')}</div>
                 <button class="btn" data-action="quiz-next" style="margin-top:12px">${quiz.i + 1 === qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده'}</button>` : ''}
             </div>`;
+        }
+    } else if (tab === 'video') {
+        const v = state.video || {};
+        if (v.busy) {
+            body = `<div class="card sand"><div class="row"><span class="bold">بنجهّز الفيديو…</span><span class="spinner"></span></div>
+                <p class="small muted" style="margin:8px 0 0">بنسجّل الشرائح مع الصوت. الفيديو بياخد وقت زي طول الصوت نفسه، فسيب الشاشة مفتوحة.</p>
+                <div class="progress" style="margin-top:12px"><i style="width:${Math.max(3, Math.min(100, v.pct || 3))}%"></i></div>
+                <div class="small muted" id="video-stage" style="margin-top:6px">${esc(v.stage || '')}</div></div>`;
+        } else if (v.err) {
+            body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><div class="col" style="gap:8px">
+                <span class="small" style="color:var(--red)">${esc(v.err)}</span>
+                <button class="btn" data-action="video" data-id="${lec.id}">جرّب تاني</button></div></div>`;
+        } else if (v.url) {
+            body = `<div class="card sand">
+                <video src="${v.url}" controls playsinline style="width:100%;border-radius:12px;background:#000"></video>
+                <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+                    <a class="btn small" href="${v.url}" download="${esc((lec.title || 'lecture') + '.webm')}">نزّل الفيديو</a>
+                    <button class="btn small ghost" data-action="video" data-id="${lec.id}">اعمله تاني</button>
+                </div>
+                <p class="hint" style="margin:8px 2px 0">الفيديو شرائح من ملخصك، والصوت بيقراها.</p>
+            </div>`;
+        } else {
+            body = `<div class="card sand"><div class="col" style="gap:8px">
+                <span class="bold">فيديو من المحاضرة</span>
+                <span class="small muted">هعمل شرائح من العنوان وأهم النقاط، وأقراها بصوت عربي، وأطلعلك فيديو تنزّله أو تتفرج عليه هنا.</span>
+                <button class="btn" data-action="video" data-id="${lec.id}">اعمل الفيديو</button>
+                <span class="small muted">${esc(ttsEngineLabel())}</span></div></div>`;
         }
     } else if (tab === 'sheet') {
         const pts = d.key_points || [];
@@ -1964,6 +1993,132 @@ function stopSpeech() {
     try { if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; } } catch (e) { /* ignore */ }
 }
 
+async function fetchTtsBuffer(text) {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const parts = splitForTts(text, 190);
+    const bufs = [];
+    for (let i = 0; i < parts.length; i++) {
+        const r = await fetch(API_BASE + '/tts?lang=ar&text=' + encodeURIComponent(parts[i]));
+        if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش متاح دلوقتي.'); }
+        const ab = await r.arrayBuffer();
+        const b = await ac.decodeAudioData(ab.slice(0));
+        bufs.push(b);
+    }
+    const rate = ac.sampleRate;
+    const total = bufs.reduce((n, b) => n + b.length, 0);
+    const out = ac.createBuffer(1, total, rate);
+    let off = 0;
+    bufs.forEach((b) => { out.getChannelData(0).set(b.getChannelData(0), off); off += b.length; });
+    try { await ac.close(); } catch (e) { /* ignore */ }
+    return out;
+}
+
+function drawSlide(ctx2d, W, H, slide, idx, total) {
+    ctx2d.fillStyle = '#FBF9F4';
+    ctx2d.fillRect(0, 0, W, H);
+    ctx2d.fillStyle = '#0E7C6B';
+    ctx2d.fillRect(0, 0, W, 14);
+    ctx2d.direction = 'rtl';
+    ctx2d.textAlign = 'right';
+    ctx2d.fillStyle = '#12211F';
+    ctx2d.font = 'bold 44px Cairo, system-ui, sans-serif';
+    const wrap = (text, maxW, font, color, startY, lh) => {
+        ctx2d.font = font;
+        ctx2d.fillStyle = color;
+        const words = String(text || '').split(' ');
+        let line = '';
+        let y = startY;
+        words.forEach((w) => {
+            const test = line ? line + ' ' + w : w;
+            if (ctx2d.measureText(test).width > maxW && line) {
+                ctx2d.fillText(line, W - 60, y);
+                y += lh;
+                line = w;
+            } else line = test;
+        });
+        if (line) { ctx2d.fillText(line, W - 60, y); y += lh; }
+        return y;
+    };
+    let y = 150;
+    y = wrap(slide.title, W - 120, 'bold 46px Cairo, system-ui, sans-serif', '#12211F', y, 62);
+    y += 30;
+    (slide.lines || []).forEach((ln) => {
+        y = wrap('• ' + ln, W - 140, '30px Cairo, system-ui, sans-serif', '#31403D', y, 46) + 10;
+    });
+    ctx2d.fillStyle = '#8A9A96';
+    ctx2d.font = '24px Cairo, system-ui, sans-serif';
+    ctx2d.textAlign = 'left';
+    ctx2d.fillText('دكتوري · ' + (idx + 1) + '/' + total, 60, H - 50);
+}
+
+async function makeLectureVideo(lec) {
+    const d = lec.data || {};
+    const slides = [];
+    const title = d.title || lec.title || 'محاضرة';
+    slides.push({ title, lines: [], say: title + '. ' + String(d.summary || '').slice(0, 400) });
+    (d.key_points || []).slice(0, 6).forEach((p) => {
+        slides.push({ title: p.term || '', lines: [p.explanation || ''], say: (p.term || '') + '. ' + (p.explanation || '') });
+    });
+    if (slides.length < 2) { state.video = { busy: false, pct: 0, stage: '', url: '', err: 'المحاضرة مفيهاش نقاط كفاية لعمل فيديو.' }; render(); return; }
+    state.video = { busy: true, pct: 2, stage: 'بجهّز الصوت', url: '', err: '' };
+    render();
+    try {
+        const bufs = [];
+        for (let i = 0; i < slides.length; i++) {
+            state.video.pct = Math.round(2 + (i / slides.length) * 30);
+            state.video.stage = 'بجهّز صوت الشريحة ' + (i + 1) + ' من ' + slides.length;
+            renderVideoCard();
+            bufs.push(await fetchTtsBuffer(slides[i].say));
+        }
+        const W = 720;
+        const H = 1280;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx2d = canvas.getContext('2d');
+        const stream = canvas.captureStream(25);
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const dest = ac.createMediaStreamDestination();
+        const track = dest.stream.getAudioTracks()[0];
+        if (track) stream.addTrack(track);
+        const mime = ['video/webm;codecs=vp8,opus', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+        const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : undefined);
+        const chunks = [];
+        rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+        const stopped = new Promise((r) => { rec.onstop = r; });
+        drawSlide(ctx2d, W, H, slides[0], 0, slides.length);
+        rec.start();
+        for (let i = 0; i < slides.length; i++) {
+            drawSlide(ctx2d, W, H, slides[i], i, slides.length);
+            state.video.pct = Math.round(32 + (i / slides.length) * 66);
+            state.video.stage = 'بيسجّل الشريحة ' + (i + 1) + ' من ' + slides.length;
+            renderVideoCard();
+            const src = ac.createBufferSource();
+            src.buffer = bufs[i];
+            src.connect(dest);
+            await new Promise((res) => { src.onended = res; src.start(); });
+        }
+        rec.stop();
+        await stopped;
+        try { await ac.close(); } catch (e) { /* ignore */ }
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        if (!blob.size) throw new Error('الفيديو طلع فاضي. جرّب تاني.');
+        if (state.video.url) { try { URL.revokeObjectURL(state.video.url); } catch (e) { /* ignore */ } }
+        state.video = { busy: false, pct: 100, stage: '', url: URL.createObjectURL(blob), err: '' };
+        render();
+    } catch (e) {
+        state.video = { busy: false, pct: 0, stage: '', url: '', err: (e && e.message) || 'مش قادر أعمل الفيديو.' };
+        render();
+    }
+}
+
+function renderVideoCard() {
+    const el = document.querySelector('#app .progress i');
+    if (el && state.video) el.style.width = Math.max(3, Math.min(100, state.video.pct || 3)) + '%';
+    const t = document.getElementById('video-stage');
+    if (t && state.video) t.textContent = state.video.stage || '';
+}
+
 function speakSummary(lec) {
     const d = (lec && lec.data) || {};
     const text = [d.title, d.summary].filter(Boolean).join('. ');
@@ -2296,6 +2451,9 @@ document.addEventListener('click', async (e) => {
         if (quiz.i + 1 >= qs.length) quiz.done = true;
         else { quiz.i += 1; quiz.picked = null; }
         render();
+    } else if (a === 'video') {
+        const lec = state.lectures.find((l) => l.id === btn.dataset.id);
+        if (lec) makeLectureVideo(lec);
     } else if (a === 'speak') {
         const lec = state.lectures.find((l) => l.id === state.route.id);
         speakSummary(lec);
