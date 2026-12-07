@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.26.0';
+const APP_VERSION = '0.26.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2872,7 +2872,7 @@ function trimCanvas(cv) {
     right = Math.min(w - 1, right + pad); bottom = Math.min(h - 1, bottom + pad);
     const cw = right - left + 1;
     const ch = bottom - top + 1;
-    if (cw < w * 0.3 || ch < h * 0.3) return cv;
+    if (cw < w * 0.08 || ch < h * 0.08) return cv;
     const out = document.createElement('canvas');
     out.width = cw; out.height = ch;
     out.getContext('2d').drawImage(cv, left, top, cw, ch, 0, 0, cw, ch);
