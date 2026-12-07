@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.6.2';
+const APP_VERSION = '0.7.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -79,7 +79,7 @@ const state = {
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
 
 function loadSettings() {
@@ -526,6 +526,7 @@ async function processFile(file) {
 
 const ICONS = {
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4l8 7.2V20h-5.6v-5.4h-4.8V20H4z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/></svg>',
     user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.6" r="3.1"/><path d="M5.6 19.4c1.3-3.3 3.6-4.9 6.4-4.9s5.1 1.6 6.4 4.9"/></svg>',
 };
 
@@ -539,6 +540,7 @@ function topbar(title, backTo) {
 function bottomNav(active) {
     return `<nav class="bottom-nav">
         <button class="${active === 'home' ? 'active' : ''}" data-action="nav" data-to="home">${ICONS.home}<span>النهارده</span></button>
+        <button class="${active === 'search' ? 'active' : ''}" data-action="nav" data-to="search">${ICONS.search}<span>بحث</span></button>
         <button class="${active === 'settings' ? 'active' : ''}" data-action="nav" data-to="settings">${ICONS.user}<span>حسابي</span></button>
     </nav>`;
 }
@@ -813,6 +815,47 @@ function viewLecture(lec) {
     </div>`;
 }
 
+function searchIndex() {
+    const out = [];
+    state.lectures.forEach((l) => {
+        if (l.status !== 'ready') return;
+        const d = l.data || {};
+        const add = (tab, text, label) => {
+            if (text && String(text).trim()) out.push({ id: l.id, title: l.title, tab, label, text: String(text) });
+        };
+        add('summary', d.summary, 'الملخص');
+        (d.key_points || []).forEach((p) => add('points', (p.term || '') + ' — ' + (p.explanation || ''), 'نقطة'));
+        (d.flashcards || []).forEach((c) => add('cards', (c.q || '') + ' — ' + (c.a || ''), 'كارت'));
+        (d.questions || []).forEach((q) => add('questions', (q.q || '') + ' ' + (q.options || []).join(' '), 'سؤال'));
+        add('transcript', d.transcript, 'النص');
+    });
+    return out;
+}
+
+function viewSearch() {
+    const q = (state.ui.search || '').trim();
+    const low = (t) => String(t).toLowerCase();
+    const all = searchIndex();
+    const hits = q ? all.filter((r) => low(r.text).indexOf(low(q)) >= 0 || low(r.title).indexOf(low(q)) >= 0) : [];
+    const list = hits.slice(0, 40).map((r) => {
+        const idx = Math.max(0, low(r.text).indexOf(low(q)));
+        const snippet = r.text.slice(Math.max(0, idx - 30), idx + 130);
+        return `<button class="card" data-action="open-at" data-id="${r.id}" data-tab="${r.tab}" style="text-align:right;width:100%;margin-bottom:8px">
+            <span class="col" style="gap:4px">
+                <span class="row" style="justify-content:space-between;width:100%"><span class="bold" style="font-size:13px">${rich(r.title)}</span><span class="pill">${r.label}</span></span>
+                <span class="small muted">…${rich(snippet)}…</span>
+            </span>
+        </button>`;
+    }).join('');
+    return `${topbar('بحث في محاضراتك', 'home')}
+    <div class="screen">
+        <input id="searchinput" placeholder="اكتب كلمة… مثلاً sodium channels" value="${esc(q)}" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;background:#fff;box-sizing:border-box" />
+        ${q ? (hits.length ? `<div class="small muted" style="margin:12px 2px">${hits.length} نتيجة في ${state.lectures.filter((l) => l.status === 'ready').length} محاضرة</div>${list}` : '<div class="empty">مفيش نتائج. جرّب كلمة تانية.</div>')
+        : '<div class="empty">ابحث في الملخصات والنقط والكروت والأسئلة والنصوص بتاعة كل محاضراتك.</div>'}
+    </div>
+    ${bottomNav('search')}`;
+}
+
 function viewSettings() {
     const s = state.settings;
     return `
@@ -898,6 +941,7 @@ function render() {
     let html = '';
     if (r.name === 'record' && state.rec) html = viewRecord();
     else if (r.name === 'settings') html = viewSettings();
+    else if (r.name === 'search') html = viewSearch();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -934,6 +978,14 @@ document.addEventListener('click', async (e) => {
         state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
         state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
         location.hash = '#/lecture/' + id;
+        render();
+    } else if (a === 'open-at') {
+        const id = btn.dataset.id;
+        const tab = btn.dataset.tab || 'summary';
+        state.route = { name: 'lecture', id, tab };
+        state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
+        state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
+        location.hash = '#/lecture/' + id + '/' + tab;
         render();
     } else if (a === 'tab') {
         state.route.tab = btn.dataset.tab;
@@ -1030,6 +1082,15 @@ document.addEventListener('click', async (e) => {
     }
 });
 
+document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'searchinput') {
+        state.ui.search = e.target.value;
+        render();
+        const el = document.getElementById('searchinput');
+        if (el) { el.focus(); const v = el.value; try { el.setSelectionRange(v.length, v.length); } catch (err) { /* ignore */ } }
+    }
+});
+
 document.addEventListener('keydown', (e) => {
     if (e.target && e.target.id === 'askinput' && e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -1092,6 +1153,7 @@ function routeFromHash() {
         return { name: 'lecture', id: parts[1], tab };
     }
     if (parts[0] === 'settings') return { name: 'settings', id: null, tab: 'summary' };
+    if (parts[0] === 'search') return { name: 'search', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
