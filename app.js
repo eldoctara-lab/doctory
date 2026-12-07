@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.6.1';
+const APP_VERSION = '0.6.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -987,11 +987,10 @@ document.addEventListener('click', async (e) => {
         try {
             const dd = lec.data || {};
             const ctx = [];
-            if (dd.transcript && dd.transcript.length > 200) ctx.push(dd.transcript);
-            else {
-                if (dd.summary) ctx.push('الملخص: ' + dd.summary);
-                if ((dd.key_points || []).length) ctx.push('أهم النقاط: ' + dd.key_points.map((k) => (k.term || '') + ': ' + (k.explanation || '')).join(' | '));
-            }
+            if (dd.summary) ctx.push('الملخص: ' + dd.summary);
+            if ((dd.key_points || []).length) ctx.push('أهم النقاط: ' + dd.key_points.map((k) => (k.term || '') + ': ' + (k.explanation || '')).join(' | '));
+            if ((dd.flashcards || []).length) ctx.push('الكروت: ' + dd.flashcards.map((c) => (c.q || '') + ' ← ' + (c.a || '')).join(' | '));
+            if (dd.transcript && dd.transcript.length > 200) ctx.push('نص المحاضرة: ' + String(dd.transcript).slice(0, 40000));
             const out = await callApi('/ask', {
                 transcript: ctx.join('\n\n'),
                 question: q,
