@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.26.2';
+const APP_VERSION = '0.26.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2664,15 +2664,34 @@ async function ttsBufferFor(text, lang, ac) {
 
 async function buildSlideAudio(segments, onProgress) {
     const ac = new OfflineAudioContext(1, 48000, 48000);
-    const decoded = [];
-    for (let i = 0; i < segments.length; i++) {
-        const seg = segments[i];
-        const bufs = await ttsBufferFor(seg.text, seg.lang, ac);
-        let dur = 0;
-        bufs.forEach((b) => { dur += b.duration; });
-        decoded.push({ seg, bufs, dur });
-        if (onProgress) onProgress(i + 1, segments.length);
-    }
+    const jobs = [];
+    segments.forEach((seg, si) => {
+        chunkText(seg.text, 190).forEach((piece, pi) => {
+            jobs.push({ si, pi, piece, lang: seg.lang });
+        });
+    });
+    const got = new Array(jobs.length);
+    let next = 0;
+    let doneCount = 0;
+    const worker = async () => {
+        while (next < jobs.length) {
+            const k = next++;
+            const job = jobs[k];
+            const url = API_BASE + '/tts?lang=' + (job.lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(job.piece);
+            const r = await fetch(url);
+            if (!r.ok) throw new Error('الصوت مش متاح دلوقتي. لو الكوتا اليومية خلصت جرّب بعد شوية، واللي خلص محفوظ.');
+            const ab = await r.arrayBuffer();
+            got[k] = { si: job.si, pi: job.pi, buf: await ac.decodeAudioData(ab) };
+            doneCount++;
+            if (onProgress) onProgress(doneCount, jobs.length);
+        }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    const decoded = segments.map((seg) => ({ seg, bufs: [], dur: 0 }));
+    got.slice().sort((x, y) => (x.si - y.si) || (x.pi - y.pi)).forEach((g) => {
+        decoded[g.si].bufs.push(g.buf);
+        decoded[g.si].dur += g.buf.duration;
+    });
     const gap = 0.25;
     const total = decoded.reduce((n, d) => n + d.dur + gap, 0) + 0.2;
     const off = new OfflineAudioContext(1, Math.ceil(total * 48000), 48000);
