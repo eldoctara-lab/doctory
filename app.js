@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.29.0';
+const APP_VERSION = '0.30.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -470,6 +470,8 @@ function renderUpload() {
 }
 
 /* رفع بالقطع مع نسبة تقدّم حقيقية */
+let uploadDur = 0;
+
 function xhrUpload(blob, mime, sid, onProgress, jobId, partNo) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -480,6 +482,7 @@ function xhrUpload(blob, mime, sid, onProgress, jobId, partNo) {
         if (sid) xhr.setRequestHeader('X-Sid', sid);
         if (jobId) xhr.setRequestHeader('X-Job', jobId);
         if (partNo) xhr.setRequestHeader('X-Part', String(partNo));
+        xhr.setRequestHeader('X-Dur', String(uploadDur || 0));
         xhr.timeout = 150000; // أقصى وقت للجزء الواحد — بعد كده بنقول للطالب بصراحة بدل ما يفضل معلق
         xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
         xhr.onload = () => {
@@ -528,6 +531,27 @@ async function sliceToWav(buf, start, dur) {
 
 /* الملفات الكبيرة: بنقسّمها ٥ دقايق ونفرّغها جزء ورا جزء */
 async function transcribeInParts(blob, lec) {
+    if (lec && lec.durationSec && lec.durationSec > MAX_AUDIO_SEC) {
+        lec.status = 'error';
+        lec.error = 'المحاضرة أطول من ' + fmtLimit() + '. قسّمها لجزئين وارفع كل جزء لوحده.';
+        saveLectures();
+        render();
+        return;
+    }
+    const fileHash = await sha256Hex(blob);
+    const cachedText = await cacheGet('tr:' + fileHash);
+    if (cachedText && cachedText.length > 40) {
+        lec.rawText = cachedText;
+        const data = await analyzeText(cachedText);
+        data.transcript = cachedText;
+        lec.data = data;
+        lec.status = 'ready';
+        saveLectures();
+        render();
+        toast('الملف ده اتفرّغ قبل كده — استخدمنا التفريغ المحفوظ.');
+        return;
+    }
+    uploadDur = (lec && lec.durationSec) || 0;
     state.upload = { busy: true, pct: 2, stage: 'بجهّز الصوت', parts: 0, part: 0 };
     render();
     let buf = null;
@@ -659,6 +683,36 @@ async function pollQueue(lec) {
     queueTimers[lec.id] = setInterval(tick, 30000);
 }
 
+const MAX_RECORD_MIN = 15;
+const MAX_AUDIO_SEC = MAX_RECORD_MIN * 60;
+
+function fmtLimit() { return MAX_RECORD_MIN + ' دقيقة'; }
+
+async function sha256Hex(input) {
+    try {
+        const data = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(await input.arrayBuffer());
+        const buf = await crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { return ''; }
+}
+
+/* كاش على الجهاز: نفس الملف أو نفس النص مايتحلّلش مرتين ولا ياخد من الحد اليومي */
+async function cacheGet(key) {
+    if (!key) return null;
+    try {
+        const raw = await idbGet('cache:' + key);
+        if (!raw) return null;
+        const obj = JSON.parse(await raw.text());
+        if (!obj || !obj.t || Date.now() - obj.t > 30 * 86400000) return null;
+        return obj.v;
+    } catch (e) { return null; }
+}
+
+async function cachePut(key, value) {
+    if (!key) return;
+    try { await idbPut('cache:' + key, new Blob([JSON.stringify({ t: Date.now(), v: value })], { type: 'application/json' })); } catch (e) { /* ignore */ }
+}
+
 async function analyzeText(transcript, slides) {
     let payload = String(transcript || '');
     if (slides && slides.length) {
@@ -666,8 +720,12 @@ async function analyzeText(transcript, slides) {
             + slides.map((p) => '[سلايد ' + p.n + '] ' + String(p.text || '')).join('\n');
         payload = (payload + block).slice(0, 118000);
     }
+    const ck = await sha256Hex(payload);
+    const hit = await cacheGet('an:' + ck);
+    if (hit && hit.summary) return hit;
     const out = await callApi('/analyze', { transcript: payload });
     const d = out.data;
+    if (d && d.summary) cachePut('an:' + ck, d);
     if (!d || !d.summary) throw new Error('الصوت مش واضح كفاية. سجّل تاني في مكان أهدى أو قرّب الموبايل من الدكتور.');
     return d;
 }
@@ -720,6 +778,14 @@ async function startRecording() {
             processLecture(id);
         };
         state.rec = { rec, stream, startedAt: Date.now(), paused: false };
+        state.rec.limitTimer = setTimeout(() => {
+            try {
+                if (state.rec && state.rec.rec && state.rec.rec.state !== 'inactive') {
+                    toast('وصلت لحد ' + fmtLimit() + ' — بنحفظ التسجيل دلوقتي.');
+                    state.rec.rec.stop();
+                }
+            } catch (e) { /* ignore */ }
+        }, MAX_AUDIO_SEC * 1000);
         rec.start(1000);
         startMeter(stream);
         state.route = { name: 'record', id: null, tab: 'summary' };

@@ -14,7 +14,7 @@ const ORAL_PER_DAY = 20;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'content-type,x-device,x-mime,x-sid',
+  'Access-Control-Allow-Headers': 'content-type,x-device,x-mime,x-sid,x-dur,x-job,x-part',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
 };
 
@@ -22,6 +22,27 @@ const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+const MAX_AUDIO_SEC = 900;      // ١٥ دقيقة للرفع الواحد
+const CACHE_TTL = 2592000;      // ٣٠ يوم
+
+async function sha256Hex(input) {
+  try {
+    const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+    const h = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(h)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return ''; }
+}
+
+async function cacheGetText(env, key) {
+  if (!env.COUNTER || !key) return null;
+  try { return await env.COUNTER.get(key); } catch (e) { return null; }
+}
+
+async function cachePutText(env, key, value, ttl) {
+  if (!env.COUNTER || !key || !value) return;
+  try { await env.COUNTER.put(key, value, { expirationTtl: ttl || CACHE_TTL }); } catch (e) { /* ignore */ }
+}
 
 async function readCount(env, key) {
   if (!env.COUNTER) return 0;
@@ -428,8 +449,17 @@ export default {
           if (total >= GLOBAL_DAILY) return json({ error: 'التطبيق وصل لسقفه اليومي. جرّب تاني بكرة.' }, 429);
         }
 
+        const dur = Number(req.headers.get('x-dur') || '0') || 0;
+        if (dur > MAX_AUDIO_SEC) {
+          return json({ error: 'أقصى مدة للرفع الواحد ' + Math.round(MAX_AUDIO_SEC / 60) + ' دقيقة. قسّم المحاضرة لجزئين وارفع كل جزء لوحده.' }, 413);
+        }
         const buf = await req.arrayBuffer();
         if (!buf.byteLength) return json({ error: 'مفيش صوت مرفوع.' }, 400);
+        // نفس الملف بالبايت اتحوّل قبل كده؟ بنرجّع التفريغ المحفوظ من غير ما ناخد من الحد.
+        const audioHash = await sha256Hex(new Uint8Array(buf));
+        const audioKey = audioHash ? 'tr:' + audioHash : '';
+        const hitText = await cacheGetText(env, audioKey);
+        if (hitText) return json({ text: hitText, cached: true, sid: sid || '' });
         const type = req.headers.get('x-mime') || 'audio/webm';
         const jobId = String(req.headers.get('x-job') || '').slice(0, 60) || ('job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
         const partNo = Number(req.headers.get('x-part') || '0') || 0;
@@ -452,7 +482,9 @@ export default {
           newSid = crypto.randomUUID();
           await env.COUNTER.put('sid:' + newSid, '1', { expirationTtl: 7200 });
         }
-        return json({ text: (data.text || '').trim(), sid: newSid });
+        const cleanText = (data.text || '').trim();
+        cachePutText(env, audioKey, cleanText, CACHE_TTL);
+        return json({ text: cleanText, sid: newSid });
       }
       if (url.pathname === '/use' && req.method === 'POST') {
         const body = await req.json().catch(() => ({}));
@@ -1091,6 +1123,11 @@ export default {
         const body = await req.json();
         const text = String(body.transcript || '').slice(0, 120000);
         if (text.length < 20) return json({ error: 'النص قصير جدًا للتحليل.' }, 400);
+        const textKey = 'an:' + (await sha256Hex(text));
+        const cachedAnalysis = await cacheGetText(env, textKey);
+        if (cachedAnalysis) {
+          try { return json({ data: JSON.parse(cachedAnalysis), cached: true }); } catch (e) { /* ignore */ }
+        }
         const res = await fetch(`${GROQ}/chat/completions`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${env.GROQ_KEY}`, 'Content-Type': 'application/json' },
@@ -1132,7 +1169,7 @@ export default {
           .map((b) => ({ en: asStr(b && b.en), ar: asStr(b && b.ar) }))
           .filter((b) => b.en || b.ar)
           .slice(0, 12);
-        return json({ data: {
+        const result = {
           title: asStr(data.title),
           summary: isolateArabic(summary),
           summary_blocks: isolateArabic(blocks),
@@ -1140,7 +1177,9 @@ export default {
           flashcards: isolateArabic(flashcards),
           questions: isolateArabic(questions),
           transcript: asStr(data.transcript),
-        } });
+        };
+        cachePutText(env, textKey, JSON.stringify(result), CACHE_TTL);
+        return json({ data: result });
       }
       return json({ error: 'not found' }, 404);
     } catch (e) {
