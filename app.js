@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.14.1';
+const APP_VERSION = '0.14.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -877,11 +877,11 @@ function viewLecture(lec) {
         if (!pts.length) {
             body = '<div class="empty">مفيش نقاط كفاية لعمل خريطة. راجع المحاضرة الأول.</div>';
         } else {
-            const W = 900, H = 900, cx = W / 2, cy = H / 2;
+            const W = 700, H = 640, cx = W / 2, cy = H / 2;
             const branches = pts.map((p, i) => {
                 const ang = (Math.PI * 2 * i) / pts.length - Math.PI / 2;
-                const bx = cx + Math.cos(ang) * 250;
-                const by = cy + Math.sin(ang) * 250;
+                const bx = cx + Math.cos(ang) * 195;
+                const by = cy + Math.sin(ang) * 175;
                 const words = String(p.explanation || '').split(/\s+/).filter(Boolean);
                 const leaves = [words.slice(0, 5).join(' '), words.slice(5, 10).join(' ')].filter((t2) => t2);
                 return { ang, bx, by, term: p.term || ('نقطة ' + (i + 1)), leaves };
@@ -889,21 +889,21 @@ function viewLecture(lec) {
             const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#9CC9BF" stroke-width="3" />`).join('');
             const leafEdges = branches.map((b) => b.leaves.map((lf, li) => {
                 const la = b.ang + (li === 0 ? -0.16 : 0.16);
-                const lx = b.bx + Math.cos(la) * 120;
-                const ly = b.by + Math.sin(la) * 120;
+                const lx = b.bx + Math.cos(la) * 105;
+                const ly = b.by + Math.sin(la) * 95;
                 return `<line x1="${b.bx}" y1="${b.by}" x2="${lx}" y2="${ly}" stroke="#CBDDD8" stroke-width="2" />
-                    <foreignObject x="${lx - 90}" y="${ly - 26}" width="180" height="56"><div xmlns="http://www.w3.org/1999/xhtml" style="font:11px Cairo,sans-serif;color:#4A5A57;text-align:center;line-height:1.4">${esc(lf)}</div></foreignObject>`;
+                    <foreignObject x="${lx - 95}" y="${ly - 34}" width="190" height="70"><div xmlns="http://www.w3.org/1999/xhtml" style="font:15px Cairo,sans-serif;color:#4A5A57;text-align:center;line-height:1.35">${esc(lf)}</div></foreignObject>`;
             }).join('')).join('');
-            const nodes = branches.map((b) => `<circle cx="${b.bx}" cy="${b.by}" r="62" fill="#F4EFE3" stroke="#D9CBB2" stroke-width="2" />
-                <foreignObject x="${b.bx - 58}" y="${b.by - 30}" width="116" height="60"><div xmlns="http://www.w3.org/1999/xhtml" style="font:12px Cairo,sans-serif;font-weight:700;color:#1F2A28;text-align:center;line-height:1.35">${esc(b.term)}</div></foreignObject>`).join('');
+            const nodes = branches.map((b) => `<circle cx="${b.bx}" cy="${b.by}" r="66" fill="#F4EFE3" stroke="#D9CBB2" stroke-width="2" />
+                <foreignObject x="${b.bx - 62}" y="${b.by - 32}" width="124" height="64"><div xmlns="http://www.w3.org/1999/xhtml" style="font:15px Cairo,sans-serif;font-weight:700;color:#1F2A28;text-align:center;line-height:1.3">${esc(b.term)}</div></foreignObject>`).join('');
             const sc = state.ui.mapScale || 1;
             body = `<div class="card" style="padding:8px;overflow:hidden">
                 <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;touch-action:pan-y">
                     <rect width="${W}" height="${H}" fill="#FFFFFF" />
                     <g transform="translate(${cx} ${cy}) scale(${sc}) translate(${-cx} ${-cy})">
                         ${edges}${leafEdges}
-                        <circle cx="${cx}" cy="${cy}" r="86" fill="#0E7C6B" />
-                        <foreignObject x="${cx - 78}" y="${cy - 40}" width="156" height="80"><div xmlns="http://www.w3.org/1999/xhtml" style="font:13px Cairo,sans-serif;font-weight:700;color:#fff;text-align:center;line-height:1.35">${esc(lec.title || 'المحاضرة')}</div></foreignObject>
+                        <circle cx="${cx}" cy="${cy}" r="92" fill="#0E7C6B" />
+                        <foreignObject x="${cx - 84}" y="${cy - 44}" width="168" height="88"><div xmlns="http://www.w3.org/1999/xhtml" style="font:16px Cairo,sans-serif;font-weight:700;color:#fff;text-align:center;line-height:1.3">${esc(lec.title || 'المحاضرة')}</div></foreignObject>
                         ${nodes}
                     </g>
                 </svg>
