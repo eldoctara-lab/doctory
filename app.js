@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.21.3';
+const APP_VERSION = '0.21.4';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1541,17 +1541,33 @@ function viewLecture(lec) {
                 return { i: i2, bx: cx + Math.cos(ang) * RX, by: cy + Math.sin(ang) * RY, term: shortTerm(p.term) || ('نقطة ' + (i2 + 1)) };
             });
             const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#DCD9D0" stroke-width="1.5" />`).join('');
-            const nodes = branches.map((b) => `<g data-action="map-node" data-i="${b.i}" style="cursor:pointer">
+            const fitSize = (lines, maxW, cap) => {
+                const longest = Math.max.apply(null, lines.map((l) => l.length).concat([1]));
+                return Math.max(12, Math.min(cap, Math.floor(maxW / (0.56 * longest))));
+            };
+            const nodes = branches.map((b) => {
+                const lines = wrapText(b.term, 12, 3);
+                const size = fitSize(lines, NR * 1.62, 20);
+                const lh = Math.round(size * 1.28);
+                return `<g data-action="map-node" data-i="${b.i}" style="cursor:pointer">
                 <circle cx="${b.bx}" cy="${b.by}" r="${NR}" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1" />
-                ${svgLines(wrapText(b.term, 14, 2), b.bx, b.by - 10, 26, 20, 600, '#111A18')}
-            </g>`).join('');
+                ${svgLines(lines, b.bx, b.by - ((lines.length - 1) * lh) / 2 + size * 0.34, lh, size, 600, '#111A18')}
+            </g>`;
+            }).join('');
             const sc = state.ui.mapScale || 1;
             body = `<div style="padding:0;overflow:auto;max-height:66vh;-webkit-overflow-scrolling:touch">
                 <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:${Math.round(100 * sc)}%;max-width:none;height:auto;display:block">
                     <rect width="${W}" height="${H}" fill="#FFFFFF" />
                     ${edges}
                     <circle cx="${cx}" cy="${cy}" r="88" fill="#0E7C6B" />
-                    ${svgLines(wrapText(lec.title || 'المحاضرة', 13, 3), cx, cy - 14, 24, 20, 600, '#FFFFFF')}
+                    ${(() => {
+                        const words = String(lec.title || 'المحاضرة').split(/\s+/).filter(Boolean);
+                        const shortT = words.length > 4 ? words.slice(0, 3).join(' ') : String(lec.title || 'المحاضرة');
+                        const cLines = wrapText(shortT, 12, 3);
+                        const cSize = fitSize(cLines, 88 * 1.55, 21);
+                        const cLh = Math.round(cSize * 1.3);
+                        return svgLines(cLines, cx, cy - ((cLines.length - 1) * cLh) / 2 + cSize * 0.34, cLh, cSize, 600, '#FFFFFF');
+                    })()}
                     ${nodes}
                 </svg>
             </div>
