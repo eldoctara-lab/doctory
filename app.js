@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.5';
+const APP_VERSION = '0.23.6';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2582,7 +2582,7 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
         ctx2d.fillText(ln, x, titleY + i * tLh);
     });
     ctx2d.globalAlpha = 1;
-    const bodySize = Math.round(W * (land ? 0.032 : 0.036));
+    const bodySize = Math.round(W * (land ? 0.034 : 0.043));
     const bLh = Math.round(bodySize * 1.7);
     let y = titleY + titleLines.length * tLh + Math.round(H * 0.06);
     ctx2d.font = '400 ' + bodySize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
@@ -2602,8 +2602,8 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
     });
     ctx2d.globalAlpha = 1;
     const capIn = ease((el - 0.9) / 0.5);
-    if (capIn > 0 && scene.say) {
-        const capSize = Math.round(W * (land ? 0.024 : 0.028));
+    if (capIn > 0 && scene.cap) {
+        const capSize = Math.round(W * (land ? 0.026 : 0.032));
         const capH = Math.round(capSize * 3.4);
         const capY = H - Math.round(H * 0.13) - capH;
         ctx2d.globalAlpha = capIn;
@@ -2615,7 +2615,7 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
         ctx2d.fillStyle = '#44514C';
         ctx2d.direction = 'rtl';
         ctx2d.textAlign = 'right';
-        const capLines = wrapText(String(scene.say || ''), land ? 60 : 40, 2);
+        const capLines = wrapText(String(scene.cap || ''), land ? 60 : 30, 2);
         capLines.forEach((ln, i) => ctx2d.fillText(ln, W - M - 16, capY + Math.round(capSize * 1.5) + i * Math.round(capSize * 1.5)));
         ctx2d.globalAlpha = 1;
     }
@@ -2656,9 +2656,10 @@ async function makeLectureVideo(lec) {
     const title = d.title || lec.title || 'محاضرة';
     const sumFull = String(d.summary || '');
     const sumShow = sumFull.length > 330 ? sumFull.slice(0, 327).trim() + '…' : sumFull;
-    slides.push({ title, lines: sumShow ? [sumShow] : [], say: title + '. ' + sumFull.slice(0, 400) });
+    const firstAr = ((Array.isArray(d.summary_blocks) && d.summary_blocks[0] && d.summary_blocks[0].ar) || '');
+    slides.push({ title, lines: sumShow ? [stripArGloss(sumShow)] : [], say: title + '. ' + sumFull.slice(0, 400), cap: String(firstAr) });
     (d.key_points || []).slice(0, 6).forEach((p) => {
-        slides.push({ title: stripArGloss(p.term), lines: [stripArGloss(p.explanation)], say: stripArGloss(p.term) + '. ' + stripArGloss(p.explanation) });
+        slides.push({ title: stripArGloss(p.term), lines: [stripArGloss(p.explanation)], say: stripArGloss(p.term) + '. ' + stripArGloss(p.explanation), cap: String(p.ar || '') });
     });
     if (slides.length < 2) { state.video = { busy: false, pct: 0, stage: '', url: '', err: 'المحاضرة مفيهاش نقاط كفاية لعمل فيديو.' }; render(); return; }
     const wantOrient = (state.video && state.video.orient) || 'portrait';
