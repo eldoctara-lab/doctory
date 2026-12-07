@@ -4,12 +4,11 @@
 
 const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
-// رابط إعلان Monetag من حساب محمد (Direct Link).
-const AD_URL = 'https://uplcm.com/4/12410427';
-// Zone بتاع Monetag على حساب محمد. لما يتحط، التطبيق بيحمّل سكربت الـ Vignette جوه الصفحة،
-// ولو فاضي بيستخدم الـ Direct Link في تاب جديد.
-const AD_ZONE = '';
-const APP_VERSION = '0.16.0';
+// Zone بتاع Monetag (Vignette Banner) على موقع دكتوري في حساب محمد.
+// السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
+const AD_ZONE = '12444721';
+const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
+const APP_VERSION = '0.16.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -326,12 +325,12 @@ async function callApi(path, body, mime) {
 /* الطالب بيتفرج على إعلان، والسيرفر هو اللي بيزود المحاضرة — مش المتصفح. */
 function loadMonetagZone() {
     if (!AD_ZONE) return;
-    if (document.getElementById('monetag-zone')) return;
+    const old = document.getElementById('monetag-zone');
+    if (old) old.remove();
     const sc = document.createElement('script');
     sc.id = 'monetag-zone';
-    sc.src = 'https://libtl.com/sdk.js';
+    sc.src = AD_VIGNETTE_SRC;
     sc.dataset.zone = AD_ZONE;
-    sc.dataset.sdk = 'show_' + AD_ZONE;
     document.body.appendChild(sc);
 }
 
@@ -355,7 +354,6 @@ async function watchAdForBonus() {
         state.ad = { busy: false, nonce: out.nonce, left: wait, error: '' };
         render();
         loadMonetagZone();
-        try { window.open(AD_URL, '_blank'); } catch (e) { /* ignore */ }
         const started = Date.now();
         const tick = setInterval(() => {
             const left = Math.max(0, wait - Math.floor((Date.now() - started) / 1000));
