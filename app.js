@@ -4,7 +4,7 @@
 
 const API_BASE = 'https://doctory-proxy.eldctara.workers.dev';
 const DAILY_LIMIT = 3;
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -240,7 +240,8 @@ async function callApi(path, body, mime) {
     let json = null;
     try { json = await res.json(); } catch (e) { /* ignore */ }
     if (!res.ok) throw new Error(apiError(res.status, json && json.error));
-    return json || {};
+    if (!json) throw new Error('الخدمة مش متاحة دلوقتي. جرّب بعد شوية.');
+    return json;
 }
 
 async function getQuota() {
