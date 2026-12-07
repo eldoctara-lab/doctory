@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.4';
+const APP_VERSION = '0.23.5';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2694,9 +2694,11 @@ async function makeLectureVideo(lec) {
         rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
         const stopped = new Promise((r) => { rec.onstop = r; });
         let raf = 0;
+        let sceneStart = performance.now();
         let cur = { scene: { title: '', lines: [], say: '', dur: 1 }, el: 0, idx: 0 };
         const tick = () => {
-            drawScene(ctx2d, W, H, cur.scene, cur.el, cur.idx, slides.length);
+            const el = Math.min(cur.scene.dur || 0, (performance.now() - sceneStart) / 1000);
+            drawScene(ctx2d, W, H, cur.scene, el, cur.idx, slides.length);
             raf = requestAnimationFrame(tick);
         };
         tick();
@@ -2707,13 +2709,13 @@ async function makeLectureVideo(lec) {
             state.video.stage = 'بيسجّل المشهد ' + (i + 1) + ' من ' + slides.length;
             renderVideoCard();
             const t0 = performance.now();
+            sceneStart = t0;
             const src = ac.createBufferSource();
             src.buffer = bufs[i];
             src.connect(dest);
             const played = new Promise((res) => { src.onended = res; src.start(); });
             await Promise.race([played, new Promise((r) => setTimeout(r, (bufs[i].duration + 0.5) * 1000))]);
-            cur.el = (performance.now() - t0) / 1000;
-            drawScene(ctx2d, W, H, cur.scene, cur.el, cur.idx, slides.length);
+            drawScene(ctx2d, W, H, cur.scene, bufs[i].duration, cur.idx, slides.length);
             await new Promise((r) => setTimeout(r, 220));
         }
         rec.stop();
