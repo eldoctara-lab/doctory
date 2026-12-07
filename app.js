@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.12.2';
+const APP_VERSION = '0.12.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -98,7 +98,10 @@ const state = {
 function loadSettings() {
     try {
         const raw = localStorage.getItem(LS_SETTINGS);
-        if (raw) state.settings = { ...state.settings, ...JSON.parse(raw) };
+        if (raw) {
+            state.settings = { ...state.settings, ...JSON.parse(raw) };
+            state.settings.year = normYear(state.settings.year);
+        }
     } catch (e) { /* ignore */ }
 }
 
@@ -1025,7 +1028,7 @@ function markSharedViews(items) {
 
 async function loadCollege() {
     const college = (state.settings.faculty || '').trim();
-    const year = (state.settings.year || '').trim();
+    const year = normYear(state.settings.year);
     if (!college || !year) return;
     const key = college + '|' + year;
     state.shared = { ...state.shared, loading: true, error: '', college, year, loadedFor: key };
