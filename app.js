@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.7';
+const APP_VERSION = '0.16.8';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -160,6 +160,17 @@ function loadLectures() {
         const raw = localStorage.getItem(LS_LECTURES);
         state.lectures = raw ? JSON.parse(raw) : [];
     } catch (e) { state.lectures = []; }
+    // لو الصفحة اتقفلت أو اتعملها reload والمحاضرة لسه "بتتفّرغ"، منسيبها معلقة للأبد:
+    // بنحوّلها لحالة فيها زرار «جرّب تاني»، والتسجيل نفسه محفوظ على الجهاز.
+    let recovered = false;
+    state.lectures.forEach((l) => {
+        if (l && l.status === 'processing') {
+            l.status = 'error';
+            l.error = 'التفريغ وقف في النص (يمكن الصفحة اتقفلت أو النت قطع). التسجيل محفوظ على جهازك — دوس «جرّب تاني».';
+            recovered = true;
+        }
+    });
+    if (recovered) saveLectures();
     if (!state.lectures.length) state.lectures = [demoLecture()];
     state.lectures.sort((a, b) => b.createdAt - a.createdAt);
 }
