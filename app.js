@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.26.1';
+const APP_VERSION = '0.26.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2694,17 +2694,27 @@ async function buildSlideAudio(segments, onProgress) {
 }
 
 async function slideScript(slide, idx, total, prevTitle, nextTitle) {
-    const r = await fetch(API_BASE + '/script', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            index: idx, total, title: slide.title || '', text: slide.text || '',
-            prev: prevTitle || '', next: nextTitle || '',
-        }),
-    });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'مش قادر أكتب سكريبت الشرح.');
-    return j;
+    let lastErr = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+            const r = await fetch(API_BASE + '/script', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    index: idx, total, title: slide.title || '', text: slide.text || '',
+                    prev: prevTitle || '', next: nextTitle || '',
+                }),
+            });
+            const j = await r.json();
+            if (r.ok) return j;
+            lastErr = new Error(j.error || 'مش قادر أكتب سكريبت الشرح.');
+            if (r.status !== 429 && r.status < 500) throw lastErr;
+        } catch (e) {
+            lastErr = e;
+        }
+        await new Promise((r2) => setTimeout(r2, 4000 * (attempt + 1)));
+    }
+    throw lastErr || new Error('مش قادر أكتب سكريبت الشرح.');
 }
 
 function explainSlides(lec) {
