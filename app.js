@@ -6,7 +6,10 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.15.0';
+// Zone بتاع Monetag على حساب محمد. لما يتحط، التطبيق بيحمّل سكربت الـ Vignette جوه الصفحة،
+// ولو فاضي بيستخدم الـ Direct Link في تاب جديد.
+const AD_ZONE = '';
+const APP_VERSION = '0.16.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -92,6 +95,7 @@ const state = {
     term: null,
     exam: { loading: false, error: '', result: null, name: '' },
     calc: { cw: '', cwMax: '', weight: '30', pass: '50', target: '85' },
+    ad: { busy: false, nonce: '', left: 0, error: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
@@ -320,25 +324,78 @@ async function callApi(path, body, mime) {
 
 
 /* الطالب بيتفرج على إعلان، والسيرفر هو اللي بيزود المحاضرة — مش المتصفح. */
+function loadMonetagZone() {
+    if (!AD_ZONE) return;
+    if (document.getElementById('monetag-zone')) return;
+    const sc = document.createElement('script');
+    sc.id = 'monetag-zone';
+    sc.src = 'https://libtl.com/sdk.js';
+    sc.dataset.zone = AD_ZONE;
+    sc.dataset.sdk = 'show_' + AD_ZONE;
+    document.body.appendChild(sc);
+}
+
 async function watchAdForBonus() {
-    let granted = false;
-    const grant = async () => {
-        if (granted) return;
-        granted = true;
-        try {
-            const res = await fetch(API_BASE + '/bonus?device=' + encodeURIComponent(deviceId()), { method: 'POST' });
-            const j = await res.json().catch(() => null);
-            if (!res.ok || !j || j.error) { toast((j && j.error) || 'مش قادر أفتح محاضرة زيادة دلوقتي.'); return; }
-            toast('اتفتحتلك محاضرة زيادة');
-            await refreshQuota();
-        } catch (e) {
-            toast('مش قادر أتأكد من الإعلان. جرّب تاني.');
+    if (state.ad.busy) return;
+    state.ad = { busy: true, nonce: '', left: 0, error: '' };
+    render();
+    try {
+        const res = await fetch(API_BASE + '/ad-start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device: deviceId() }),
+        });
+        const out = await res.json().catch(() => null);
+        if (!res.ok || !out || !out.nonce) {
+            state.ad = { busy: false, nonce: '', left: 0, error: (out && out.error) || 'مش قادر أفتح إعلان دلوقتي.' };
+            render();
+            return;
         }
-    };
-    try { window.open(AD_URL, '_blank'); } catch (e) { /* ignore */ }
-    const onVisible = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', onVisible); setTimeout(grant, 800); } };
-    document.addEventListener('visibilitychange', onVisible);
-    setTimeout(grant, 20000);
+        const wait = Math.max(5, Number(out.wait) || 15);
+        state.ad = { busy: false, nonce: out.nonce, left: wait, error: '' };
+        render();
+        loadMonetagZone();
+        try { window.open(AD_URL, '_blank'); } catch (e) { /* ignore */ }
+        const started = Date.now();
+        const tick = setInterval(() => {
+            const left = Math.max(0, wait - Math.floor((Date.now() - started) / 1000));
+            state.ad.left = left;
+            if (left === 0) {
+                clearInterval(tick);
+                claimAdBonus();
+            } else if (document.getElementById('ad-left')) {
+                document.getElementById('ad-left').textContent = String(left);
+            }
+        }, 1000);
+    } catch (e) {
+        state.ad = { busy: false, nonce: '', left: 0, error: 'مش قادر أفتح إعلان دلوقتي. جرّب تاني.' };
+        render();
+    }
+}
+
+async function claimAdBonus() {
+    const nonce = state.ad.nonce;
+    if (!nonce) return;
+    try {
+        const res = await fetch(API_BASE + '/bonus', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device: deviceId(), nonce }),
+        });
+        const out = await res.json().catch(() => null);
+        if (!res.ok || !out || out.error) {
+            state.ad = { busy: false, nonce: '', left: 0, error: (out && out.error) || 'مش قادر أتأكد من الإعلان.' };
+            render();
+            return;
+        }
+        state.ad = { busy: false, nonce: '', left: 0, error: '' };
+        toast('اتفتحتلك محاضرة زيادة');
+        await refreshQuota();
+        render();
+    } catch (e) {
+        state.ad = { busy: false, nonce: '', left: 0, error: 'مش قادر أتأكد من الإعلان. جرّب تاني.' };
+        render();
+    }
 }
 
 async function getQuota() {
@@ -672,7 +729,11 @@ function viewHome() {
                 </div>
             </div>
             ${state.quota && state.quota.used >= state.quota.limit ? `
-            <button class="btn small" data-action="watch-ad" style="margin-top:10px">اتفرج على إعلان وخد محاضرة زيادة</button>` : ''}
+            <div class="col" style="gap:8px;margin-top:10px">
+                <span class="small" style="color:var(--red)">خلصت محاضرات النهارده المجانية.</span>
+                <button class="btn" data-action="watch-ad">اتفرج على إعلان وخد محاضرة كمان</button>
+                <span class="small muted">الإعلان بياخد ١٥ ثانية، وبعدها بتنفتحلك محاضرة زيادة النهارده.</span>
+            </div>` : ''}
         </div>
 
         <button class="card row" data-action="nav" data-to="calc" style="width:100%;cursor:pointer;text-align:right;margin-bottom:10px">
@@ -1627,6 +1688,20 @@ function render() {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
     } else html = viewHome();
+    if (state.ad.nonce || state.ad.error) {
+        const ad = state.ad;
+        html += `<div style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:70;padding:20px">
+            <div style="background:#fff;border-radius:18px;padding:18px 16px;width:100%;max-width:340px;text-align:center">
+                ${ad.error ? `<div class="bold" style="font-size:14px;margin-bottom:6px">مفيش محاضرة زيادة</div>
+                    <div class="small" style="color:var(--red);line-height:1.8">${esc(ad.error)}</div>
+                    <button class="btn small ghost" data-action="ad-close" style="margin-top:12px">تمام</button>`
+                : `<div class="bold" style="font-size:15px;margin-bottom:6px">الإعلان شغال…</div>
+                    <div class="small muted" style="line-height:1.9">سيب الإعلان يخلص، وبعدها هتنفتحلك محاضرة زيادة لوحدها.</div>
+                    <div class="title" id="ad-left" style="margin:12px 0;font-size:34px;color:#0E7C6B">${ad.left}</div>
+                    <div class="small muted">ثانية</div>`}
+            </div>
+        </div>`;
+    }
     if (state.ui.term) {
         const t = state.ui.term;
         html += `<div style="position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;z-index:60" data-action="term-close">
@@ -1658,6 +1733,9 @@ document.addEventListener('click', async (e) => {
         const to = btn.dataset.to;
         if (to === 'home') { state.route = { name: 'home', id: null, tab: 'summary' }; location.hash = '#/'; }
         else { state.route = { name: to, id: null, tab: 'summary' }; location.hash = '#/' + to; }
+        render();
+    } else if (a === 'ad-close') {
+        state.ad = { busy: false, nonce: '', left: 0, error: '' };
         render();
     } else if (a === 'watch-ad') {
         await watchAdForBonus();
