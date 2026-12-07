@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.15';
+const APP_VERSION = '0.16.16';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2061,7 +2061,9 @@ async function makeLectureVideo(lec) {
     const d = lec.data || {};
     const slides = [];
     const title = d.title || lec.title || 'محاضرة';
-    slides.push({ title, lines: [], say: title + '. ' + String(d.summary || '').slice(0, 400) });
+    const sumFull = String(d.summary || '');
+    const sumShow = sumFull.length > 330 ? sumFull.slice(0, 327).trim() + '…' : sumFull;
+    slides.push({ title, lines: sumShow ? [sumShow] : [], say: title + '. ' + sumFull.slice(0, 400) });
     (d.key_points || []).slice(0, 6).forEach((p) => {
         slides.push({ title: p.term || '', lines: [p.explanation || ''], say: (p.term || '') + '. ' + (p.explanation || '') });
     });
