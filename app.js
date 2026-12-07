@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.28.2';
+const APP_VERSION = '0.28.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2543,7 +2543,7 @@ async function fetchTtsBuffer(text) {
         for (let k = 0; k < parts.length; k++) {
             const lang = segs[i].lang === 'ar' ? 'ar' : 'en';
             const r = await fetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + lang + '&text=' + encodeURIComponent(parts[k]));
-            if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش متاح دلوقتي.'); }
+            if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. اللي اتعمل محفوظ، ولو جرّبت تاني بعد شوية هيكمّل من مكانه.'); }
             const ab = await r.arrayBuffer();
             const b = await ac.decodeAudioData(ab.slice(0));
             bufs.push(b);
@@ -2656,7 +2656,7 @@ async function ttsBufferFor(text, lang, ac) {
     for (const p of parts) {
         const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(p);
         const r = await fetch(url);
-        if (!r.ok) throw new Error('الصوت مش متاح دلوقتي. لو الكوتا اليومية خلصت جرّب بعد شوية، واللي خلص محفوظ.');
+        if (!r.ok) throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. اللي اتعمل محفوظ، ولو جرّبت تاني بعد شوية هيكمّل من مكانه.');
         const ab = await r.arrayBuffer();
         bufs.push(await ac.decodeAudioData(ab));
     }
@@ -2680,7 +2680,7 @@ async function buildSlideAudio(segments, onProgress) {
             const job = jobs[k];
             const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (job.lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(job.piece);
             const r = await fetch(url);
-            if (!r.ok) throw new Error('الصوت مش متاح دلوقتي. لو الكوتا اليومية خلصت جرّب بعد شوية، واللي خلص محفوظ.');
+            if (!r.ok) throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. اللي اتعمل محفوظ، ولو جرّبت تاني بعد شوية هيكمّل من مكانه.');
             const ab = await r.arrayBuffer();
             got[k] = { si: job.si, pi: job.pi, buf: await ac.decodeAudioData(ab) };
             doneCount++;
@@ -2757,6 +2757,16 @@ async function makeExplainVideo(lec) {
         const W = land ? 1280 : 720;
         const H = land ? 720 : 1280;
         const FPS = 24;
+        // فحص سريع للصوت قبل ما نضيّع دقايق في كتابة السكريبتات
+        try {
+            const pr = await fetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=ar&text=' + encodeURIComponent('اختبار'));
+            if (!pr.ok) throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. جرّب تاني بعد شوية، أو اسمع المحاضرة من تاب الملخص بصوت جهازك.');
+        } catch (e) {
+            const msg = (e && e.message && e.message.indexOf('كوتا') > -1) ? e.message : 'مش قادر أوصل لخدمة الصوت دلوقتي. اتأكد من النت وجرّب تاني.';
+            state.video = { busy: false, pct: 0, stage: '', url: '', err: msg, orient: wantOrient };
+            render();
+            return;
+        }
         const plan = [];
         for (let i = 0; i < slides.length; i++) {
             state.video.stage = 'بيكتب سكريبت السلايد ' + (i + 1) + ' من ' + slides.length;
