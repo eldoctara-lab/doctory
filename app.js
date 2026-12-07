@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.18.0';
+const APP_VERSION = '0.18.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -789,8 +789,15 @@ async function processLecture(id, opts) {
     try {
         const blob = await idbGet(id);
         if (!blob) throw new Error('ملف التسجيل مش موجود على الجهاز.');
-        const text = await transcribe(blob, lec);
-        state.upload = { pct: 96, stage: 'بيحلّل المحاضرة', parts: 0, part: 0 };
+        let text = await transcribe(blob, lec);
+        // تصحيح المصطلحات: بنرجّع الإنجليزي اللي التفريغ كتبه بحروف عربي.
+        state.upload = { busy: true, pct: 95, stage: 'بيصحّح المصطلحات', parts: 0, part: 0 };
+        render();
+        try {
+            const fx = await callApi('/fixterms', { text });
+            if (fx && fx.text && fx.text !== text) { lec.rawText = text; text = fx.text; }
+        } catch (e) { /* التصحيح مش أساسي: لو وقع بنكمّل بالنص الأصلي */ }
+        state.upload = { busy: true, pct: 96, stage: 'بيحلّل المحاضرة', parts: 0, part: 0 };
         render();
         const data = await analyzeText(text);
         if (!data.transcript) data.transcript = text;
