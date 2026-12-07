@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.11.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -90,6 +90,7 @@ const state = {
     rec: null,
     plan: { examDate: '', done: {} },
     term: null,
+    shared: { loading: false, items: null, error: '', college: '', subject: '' },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
 
@@ -735,9 +736,10 @@ function viewLecture(lec) {
         </div>`;
     } else if (tab === 'summary') {
         body = `<div class="card sand summary">${rich(d.summary || '')}</div>
-            <div class="row" style="gap:8px;margin-top:10px">
+            <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
                 <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
+                <button class="btn small ghost" data-action="share-lecture" data-id="${lec.id}">شاركها مع كليتك</button>
             </div>
             <div class="card row">
                 <span class="col"><span class="bold" style="font-size:13px">من المحاضرة دي</span><span class="small muted">جاهزة للمذاكرة</span></span>
@@ -917,6 +919,13 @@ function viewLibrary() {
     <div class="screen">
         <h1 class="title">مكتبتك</h1>
         <p class="sub">كل محاضراتك مرتبة بالمادة. دوس على أي محاضرة تفتحها.</p>
+        <button class="card row" data-action="nav" data-to="college" style="width:100%;cursor:pointer;text-align:right">
+            <span class="col">
+                <span class="bold" style="font-size:13.5px">مكتبة كليتي</span>
+                <span class="small muted">المحاضرات اللي زمايلك في نفس الكلية والمادة شاركوها</span>
+            </span>
+            <span class="btn small ghost">افتح</span>
+        </button>
         ${ready.length ? blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
     </div>
     ${bottomNav('library')}`;
@@ -961,6 +970,40 @@ function viewPlan() {
         ` : (days && !pending.length ? '<div class="empty">كل المهام خلصت. راجع الكروت قبل الامتحان.</div>' : (days ? '<div class="empty">لسه مفيش محاضرات جاهزة تعمل عليها خطة.</div>' : ''))}
     </div>
     ${bottomNav('home')}`;
+}
+
+function viewCollege() {
+    const sh = state.shared;
+    const college = sh.college || state.settings.faculty || '';
+    const subject = sh.subject || '';
+    const items = sh.items;
+    const list = (items || []).map((it) => `
+        <button class="card lecture-item" data-action="lib-open" data-id="${it.id}" style="width:100%;margin-bottom:8px;text-align:right">
+            <span class="col">
+                <span class="name">${rich(it.title)}</span>
+                <span class="small muted">${it.points || 0} نقطة · ${it.cards || 0} كارت · ${it.questions || 0} سؤال</span>
+            </span>
+            <span class="btn small ghost">افتح</span>
+        </button>`).join('');
+    return `${topbar('مكتبة كليتي', 'library')}
+    <div class="screen">
+        <h1 class="title">مكتبة كليتي</h1>
+        <p class="sub">المحاضرات اللي طلبة كليتك شاركوها. اكتب الكلية والمادة، وهتلاقي اللي زمايلك سجّلوه.</p>
+
+        <div class="card sand">
+            <div class="col" style="gap:10px">
+                <span class="bold" style="font-size:13.5px">الكلية</span>
+                <input id="libcollege" value="${esc(college)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                <span class="bold" style="font-size:13.5px">المادة</span>
+                <input id="libsubject" value="${esc(subject)}" placeholder="مثلاً Pharmacology 2" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                <button class="btn" data-action="lib-load">${sh.loading ? 'بيحمّل…' : 'اعرض المكتبة'}</button>
+                ${sh.error ? `<span class="small" style="color:var(--red)">${esc(sh.error)}</span>` : ''}
+            </div>
+        </div>
+
+        ${items === null ? '' : (items.length ? `<div class="small muted" style="margin:14px 2px 8px">${items.length} محاضرة مشتركة</div>${list}` : '<div class="empty">لسه مفيش حد شارك محاضرة في المادة دي. كن أول واحد.</div>')}
+    </div>
+    ${bottomNav('library')}`;
 }
 
 function viewSearch() {
@@ -1075,6 +1118,7 @@ function render() {
     else if (r.name === 'search') html = viewSearch();
     else if (r.name === 'library') html = viewLibrary();
     else if (r.name === 'plan') html = viewPlan();
+    else if (r.name === 'college') html = viewCollege();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -1124,6 +1168,68 @@ document.addEventListener('click', async (e) => {
         state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
         location.hash = '#/lecture/' + id;
         render();
+    } else if (a === 'share-lecture') {
+        const lec = state.lectures.find((l) => l.id === btn.dataset.id);
+        if (!lec || !lec.data) { toast('مفيش محاضرة تتنشر.'); return; }
+        const college = (state.settings.faculty || window.prompt('اكتب اسم كليتك (مثلاً كلية الصيدلة - جامعة الدلتا)', '') || '').trim();
+        if (!college) return;
+        const subject = (lec.subject || window.prompt('اكتب اسم المادة (مثلاً Pharmacology 2)', '') || '').trim();
+        if (!subject) return;
+        if (!window.confirm('المحاضرة هتتشال على السيرفر وتظهر لكل الطلبة اللي يكتبوا نفس الكلية والمادة. تحب تنشرها؟')) return;
+        state.settings.faculty = college;
+        saveSettings();
+        try {
+            await callApi('/share', { college, subject, title: lec.title, data: lec.data });
+            toast('اتنشرت في مكتبة كليتك');
+        } catch (err) {
+            toast((err && err.message) || 'مش قادر أنشر دلوقتي.');
+        }
+    } else if (a === 'lib-load') {
+        const college = ((document.getElementById('libcollege') || {}).value || '').trim();
+        const subject = ((document.getElementById('libsubject') || {}).value || '').trim();
+        if (!college || !subject) { toast('اكتب الكلية والمادة الأول.'); return; }
+        state.shared = { loading: true, items: null, error: '', college, subject };
+        render();
+        try {
+            const res = await fetch(API_BASE + '/library?college=' + encodeURIComponent(college) + '&subject=' + encodeURIComponent(subject), { cache: 'no-store' });
+            const out = await res.json();
+            if (!res.ok) throw new Error(out.error || 'مش قادر أجيب المكتبة دلوقتي.');
+            state.shared = { loading: false, items: out.items || [], error: '', college, subject };
+        } catch (err) {
+            state.shared = { loading: false, items: [], error: (err && err.message) || 'مش قادر أجيب المكتبة دلوقتي.', college, subject };
+        }
+        render();
+    } else if (a === 'lib-open') {
+        const id = btn.dataset.id;
+        const sh = state.shared;
+        if (!id || !sh.college || !sh.subject) return;
+        toast('بيحمّل المحاضرة…');
+        try {
+            const res = await fetch(API_BASE + '/lecture?id=' + encodeURIComponent(id) + '&college=' + encodeURIComponent(sh.college) + '&subject=' + encodeURIComponent(sh.subject), { cache: 'no-store' });
+            const out = await res.json();
+            if (!res.ok) throw new Error(out.error || 'المحاضرة مش موجودة.');
+            const nid = uid();
+            const lecture = {
+                id: nid,
+                createdAt: Date.now(),
+                title: out.title || 'محاضرة من الكلية',
+                subject: sh.subject,
+                durationSec: 0,
+                status: 'ready',
+                bytes: 0,
+                data: out.data,
+                error: '',
+                shared: true,
+            };
+            state.lectures.unshift(lecture);
+            saveLectures();
+            state.route = { name: 'lecture', id: nid, tab: 'summary' };
+            location.hash = '#/lecture/' + nid;
+            render();
+            toast('المحاضرة اتضافت عندك');
+        } catch (err) {
+            toast((err && err.message) || 'مش قادر أفتح المحاضرة.');
+        }
     } else if (a === 'term') {
         e.stopPropagation();
         const term = btn.dataset.term || '';
@@ -1330,6 +1436,7 @@ function routeFromHash() {
     if (parts[0] === 'search') return { name: 'search', id: null, tab: 'summary' };
     if (parts[0] === 'library') return { name: 'library', id: null, tab: 'summary' };
     if (parts[0] === 'plan') return { name: 'plan', id: null, tab: 'summary' };
+    if (parts[0] === 'college') return { name: 'college', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
