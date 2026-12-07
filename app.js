@@ -3,12 +3,13 @@
    التفريغ والتحليل بيعدّوا على سيرفرنا الصغير (Cloudflare Worker) — مفيش أي إعدادات للطالب. */
 
 const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
+const TTS_VOICE = 'Kore';
 const DAILY_LIMIT = 3;
 // Zone بتاع Monetag (Vignette Banner) على موقع دكتوري في حساب محمد.
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.27.0';
+const APP_VERSION = '0.28.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2541,7 +2542,7 @@ async function fetchTtsBuffer(text) {
         const parts = splitForTts(segs[i].text, 190);
         for (let k = 0; k < parts.length; k++) {
             const lang = segs[i].lang === 'ar' ? 'ar' : 'en';
-            const r = await fetch(API_BASE + '/tts?lang=' + lang + '&text=' + encodeURIComponent(parts[k]));
+            const r = await fetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + lang + '&text=' + encodeURIComponent(parts[k]));
             if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش متاح دلوقتي.'); }
             const ab = await r.arrayBuffer();
             const b = await ac.decodeAudioData(ab.slice(0));
@@ -2653,7 +2654,7 @@ async function ttsBufferFor(text, lang, ac) {
     const parts = chunkText(text, 190);
     const bufs = [];
     for (const p of parts) {
-        const url = API_BASE + '/tts?lang=' + (lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(p);
+        const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(p);
         const r = await fetch(url);
         if (!r.ok) throw new Error('الصوت مش متاح دلوقتي. لو الكوتا اليومية خلصت جرّب بعد شوية، واللي خلص محفوظ.');
         const ab = await r.arrayBuffer();
