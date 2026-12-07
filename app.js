@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.8';
+const APP_VERSION = '0.16.9';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -456,7 +456,7 @@ function xhrUpload(blob, mime, sid, onProgress) {
         xhr.setRequestHeader('X-Device', deviceId());
         xhr.setRequestHeader('X-Mime', mime);
         if (sid) xhr.setRequestHeader('X-Sid', sid);
-        xhr.timeout = 240000;
+        xhr.timeout = 150000; // أقصى وقت للجزء الواحد — بعد كده بنقول للطالب بصراحة بدل ما يفضل معلق
         xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
         xhr.onload = () => {
             let j = null;
@@ -467,7 +467,7 @@ function xhrUpload(blob, mime, sid, onProgress) {
             else reject(new Error(apiError(xhr.status, null)));
         };
         xhr.onerror = () => reject(new Error('الرفع قطع. اتأكد من النت وجرّب تاني.'));
-        xhr.ontimeout = () => reject(new Error('الرفع خد وقت أطول من اللازم. جرّب على نت أقوى أو ارفع الملف جزئين.'));
+        xhr.ontimeout = () => reject(new Error('الرفع بطيء أوي والنت قطع في النص. جرّب على واي فاي، أو سجّل المحاضرة من التطبيق بدل رفع ملف كبير.'));
         xhr.send(blob);
     });
 }
