@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.10';
+const APP_VERSION = '0.16.11';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -516,7 +516,7 @@ async function transcribeInParts(blob) {
     } catch (e) {
         throw new Error('مش قادر أقرأ الملف ده على الموبايل (ممكن يكون كبير أوي أو صيغة مش مدعومة). سجّل المحاضرة من التطبيق، أو قسّم الملف جزئين.');
     }
-    const SLICE = 120; // أجزاء أصغر = رفع أسرع وأثبت على النت البطيء
+    const SLICE = 60; // دقيقة للجزء: أسرع وأثبت على النت البطيء
     const parts = Math.max(1, Math.ceil(buf.duration / SLICE));
     state.upload = { pct: 5, stage: 'بفرّغ الصوت', parts, part: 1 };
     render();
