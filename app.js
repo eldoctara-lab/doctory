@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.24.1';
+const APP_VERSION = '0.24.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2817,7 +2817,7 @@ function drawExplain(g, W, H, item, built, ft) {
         if (ft >= built.starts[i] - 0.1) cur = i;
     }
     const seg = (built.decoded[cur] && built.decoded[cur].seg) || { lang: 'ar', kind: 'explain', text: '' };
-    const titleSize = Math.round(W * (land ? 0.05 : 0.052));
+    const titleSize = Math.round(W * (land ? 0.056 : 0.062));
     g.fillStyle = '#111A18';
     g.font = '600 ' + titleSize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
     g.direction = 'ltr';
@@ -2826,14 +2826,14 @@ function drawExplain(g, W, H, item, built, ft) {
         g.fillText(ln, M, Math.round(H * 0.13) + i * Math.round(titleSize * 1.3));
     });
     // شرح عربي كبير في النص
-    const bodySize = Math.round(W * (land ? 0.032 : 0.04));
+    const bodySize = Math.round(W * (land ? 0.04 : 0.052));
     g.font = '400 ' + bodySize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
     g.fillStyle = seg.lang === 'en' ? '#0E7C6B' : '#33403C';
     g.direction = seg.lang === 'en' ? 'ltr' : 'rtl';
     g.textAlign = seg.lang === 'en' ? 'left' : 'right';
     const x = seg.lang === 'en' ? M : W - M;
-    let y = Math.round(H * (land ? 0.3 : 0.28));
-    wrapText(seg.text || '', land ? 60 : 34, 5).forEach((ln) => {
+    let y = Math.round(H * (land ? 0.26 : 0.25));
+    wrapText(seg.text || '', land ? 52 : 28, 6).forEach((ln) => {
         g.fillText(ln, x, y);
         y += Math.round(bodySize * 1.75);
     });
