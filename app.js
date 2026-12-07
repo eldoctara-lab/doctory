@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.18.3';
+const APP_VERSION = '0.18.4';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2769,6 +2769,11 @@ document.addEventListener('click', async (e) => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ qid: q.qid, ok, device: deviceId() }),
+            }).then((r) => r.json()).then((j) => {
+                if (!j || typeof j.n !== 'number') return;
+                q.n = Math.max(q.n || 0, j.n);
+                q.ok = Math.max(q.ok || 0, j.correct || 0);
+                if (state.ui.group.items[state.ui.group.i] === q) render();
             }).catch(() => {});
         }
     } else if (a === 'group-next') {
