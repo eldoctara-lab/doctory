@@ -209,3 +209,10 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
   .card { border: 1px solid #ddd !important; box-shadow: none !important; break-inside: avoid; }
   .sheet-list { font-size: 12px; }
 }
+
+/* جدول المقارنة */
+.cmp{width:100%;border-collapse:collapse;font-size:12.5px;min-width:300px}
+.cmp th,.cmp td{border:1px solid #E4E0D6;padding:6px 8px;text-align:right;vertical-align:top;line-height:1.7}
+.cmp th{background:#EFEAE0;font-weight:700;white-space:nowrap}
+.cmp tbody tr:nth-child(even) td{background:#FAF8F4}
+.cmp td:first-child{font-weight:700}

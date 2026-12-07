@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.2';
+const APP_VERSION = '0.16.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -907,6 +907,7 @@ function viewLecture(lec) {
     const tabs = [
         ['summary', 'ملخص'],
         ['points', 'أهم النقاط'],
+        ['compare', 'جدول مقارنة'],
         ['map', 'خريطة ذهنية'],
         ['cards', 'كروت'],
         ['questions', 'أسئلة'],
@@ -971,6 +972,34 @@ function viewLecture(lec) {
                     <span class="exp">${rich(p.explanation)}</span>
                 </span>
             </div>`).join('');
+    } else if (tab === 'compare') {
+        const tables = d.tables || null;
+        if (state.ui.compareLoading) {
+            body = `<div class="card sand"><div class="row"><span class="bold">بجمع الفروق في جدول…</span><span class="spinner"></span></div>
+                <p class="small muted" style="margin:8px 0 0">ثواني، بشوف الحاجات اللي بتتلخبط في المحاضرة.</p></div>`;
+        } else if (state.ui.compareError) {
+            body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><div class="col" style="gap:8px">
+                <span class="small" style="color:var(--red)">${esc(state.ui.compareError)}</span>
+                <button class="btn" data-action="compare" data-id="${lec.id}">جرّب تاني</button></div></div>`;
+        } else if (tables && tables.length) {
+            body = tables.map((t) => `
+                <div class="card sand" style="overflow-x:auto;margin-bottom:10px">
+                    <div class="bold" style="margin-bottom:8px">${rich(t.title || '')}</div>
+                    <table class="cmp">
+                        <thead><tr>${(t.cols || []).map((c) => `<th>${rich(c)}</th>`).join('')}</tr></thead>
+                        <tbody>${(t.rows || []).map((r) => `<tr>${(r || []).map((c) => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+                    </table>
+                </div>`).join('');
+        } else if (tables && !tables.length) {
+            body = `<div class="card"><div class="col" style="gap:6px">
+                <span class="bold">المحاضرة دي مفيش فيها حاجة تتقارن</span>
+                <span class="small muted">مفيش أدوية أو أمراض أو أنواع متشابهة أقدر أعملها جدول.</span></div></div>`;
+        } else {
+            body = `<div class="card sand"><div class="col" style="gap:8px">
+                <span class="bold">جدول مقارنة</span>
+                <span class="small muted">هجمع الحاجات المتشابهة في المحاضرة (أدوية، أمراض، أنواع) في جدول واضح يفرق بينهم.</span>
+                <button class="btn" data-action="compare" data-id="${lec.id}">اعمل الجدول</button></div></div>`;
+        }
     } else if (tab === 'map') {
         const pts = (d.key_points || []).slice(0, 8);
         if (!pts.length) {
@@ -1924,6 +1953,28 @@ document.addEventListener('click', async (e) => {
             state.ui.term = { term, meaning: out.meaning || '', loading: false };
         } catch (err) {
             state.ui.term = { term, meaning: (err && err.message) || 'مش قادر أجيب المعنى دلوقتي.', loading: false };
+        }
+        render();
+    } else if (a === 'compare') {
+        const lec = state.lectures.find((l) => l.id === btn.dataset.id);
+        if (!lec) return;
+        const d = lec.data || {};
+        const text = [
+            d.summary || '',
+            (d.key_points || []).map((k) => (k.term || '') + ': ' + (k.explanation || '')).join('\n'),
+            String(d.transcript || '').slice(0, 8000),
+        ].join('\n').slice(0, 12000);
+        state.ui.compareLoading = true;
+        state.ui.compareError = '';
+        render();
+        try {
+            const out = await callApi('/compare', { text });
+            lec.data = Object.assign({}, d, { tables: out.tables || [] });
+            saveLectures();
+            state.ui.compareLoading = false;
+        } catch (err) {
+            state.ui.compareLoading = false;
+            state.ui.compareError = (err && err.message) || 'مش قادر أعمل الجدول دلوقتي. جرّب تاني.';
         }
         render();
     } else if (a === 'term-close') {
