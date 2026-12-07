@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.19.1';
+const APP_VERSION = '0.19.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1349,7 +1349,7 @@ function paperToJpegs(lec) {
 function downloadPaperPdf(lec) {
     try {
         const out = paperToJpegs(lec);
-        const bytes = buildPdf(out.jpegs, out.W, out.H);
+        const bytes = buildPdf(out.jpegs, 595, 842);
         const blob = new Blob([bytes], { type: 'application/pdf' });
         const name = String(lec.title || 'doctory').replace(/[^\w\u0600-\u06FF -]+/g, '').slice(0, 50).trim() || 'doctory';
         const url = URL.createObjectURL(blob);
