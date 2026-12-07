@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.21.2';
+const APP_VERSION = '0.21.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -3141,7 +3141,7 @@ function routeFromHash() {
     const h = location.hash.replace(/^#\/?/, '');
     const parts = h.split('/').filter(Boolean);
     if (parts[0] === 'lecture' && parts[1]) {
-        const tab = ['summary', 'points', 'cards', 'questions', 'transcript'].includes(parts[2]) ? parts[2] : 'summary';
+        const tab = ['summary', 'points', 'cards', 'questions', 'transcript', 'map', 'compare', 'sheet', 'ask', 'video'].includes(parts[2]) ? parts[2] : 'summary';
         return { name: 'lecture', id: parts[1], tab };
     }
     if (parts[0] === 'group') return { name: 'group', id: decodeURIComponent(parts[1] || ''), tab: 'summary' };
