@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.1';
+const APP_VERSION = '0.23.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1191,10 +1191,14 @@ function summaryIsStale(d) {
     return pts.some((p) => !String((p && p.ar) || '').trim());
 }
 
+function dirOf(s) {
+    return /^[A-Za-z]/.test(String(s || '').trim()) ? 'ltr' : 'rtl';
+}
+
 function paperBlocksHtml(blocks) {
     return blocks.map((b, i) => `<div class="blk">
-        <div class="blk-h"><span class="blk-n">${i + 1}</span><span class="blk-en" dir="auto">${rich(b.en)}</span></div>
-        ${b.ar ? `<div class="blk-ar" dir="auto">${rich(b.ar)}</div>` : ''}
+        <div class="blk-h"><span class="blk-n">${i + 1}</span><span class="blk-en" dir="${dirOf(b.en)}">${rich(b.en)}</span></div>
+        ${b.ar ? `<div class="blk-ar" dir="rtl">${rich(b.ar)}</div>` : ''}
     </div>`).join('');
 }
 
@@ -1207,9 +1211,9 @@ function paperHead(lec, sub) {
 
 function paperPointsHtml(pts) {
     return (pts || []).map((p, i) => `<div class="paper-pt">
-        <div class="paper-pt-h"><span class="blk-n">${i + 1}</span><span class="paper-pt-t" dir="auto">${rich(p.term || '')}</span></div>
-        <div class="paper-pt-e" dir="auto">${rich(p.explanation || '')}</div>
-        ${p.ar ? `<div class="paper-pt-a" dir="auto">${rich(p.ar)}</div>` : ''}
+        <div class="paper-pt-h"><span class="blk-n">${i + 1}</span><span class="paper-pt-t" dir="${dirOf(p.term)}">${rich(p.term || '')}</span></div>
+        <div class="paper-pt-e" dir="${dirOf(p.explanation)}">${rich(p.explanation || '')}</div>
+        ${p.ar ? `<div class="paper-pt-a" dir="rtl">${rich(p.ar)}</div>` : ''}
     </div>`).join('');
 }
 
