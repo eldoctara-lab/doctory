@@ -1,9 +1,10 @@
 /* دكتوري — النسخة الأولى
    سجّل المحاضرة → تفريغ + ملخص + أهم النقاط + كروت + أسئلة.
-   كل الحساب بيتم بمفتاح الطالب المجاني من Google AI Studio، ومفيش سيرفر ولا قاعدة بيانات. */
+   التفريغ والتحليل بيعدّوا على سيرفرنا الصغير (Cloudflare Worker) — مفيش أي إعدادات للطالب. */
 
-const MODEL = 'gemini-2.5-flash';
-const APP_VERSION = '0.1.0';
+const API_BASE = 'https://doctory-proxy.eldctara.workers.dev';
+const DAILY_LIMIT = 3;
+const APP_VERSION = '0.2.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -71,7 +72,8 @@ function todayLabel(ts) {
 /* ---------------- storage ---------------- */
 
 const state = {
-    settings: { apiKey: '', faculty: '', year: '', autoDeleteAudio: false },
+    quota: null,
+    settings: { faculty: '', year: '', autoDeleteAudio: false },
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
@@ -183,110 +185,89 @@ function demoLecture() {
     };
 }
 
-/* ---------------- Gemini ---------------- */
+/* ---------------- backend ---------------- */
 
-const PROMPT = `أنت مساعد مذاكرة لطالب جامعي مصري. هتستقبل تسجيل محاضرة، والمطلوب تحوّله لمادة مذاكرة.
+const PROMPT = `أنت مساعد مذاكرة لطالب جامعي مصري. هتستقبل نص محاضرة مفروغ من تسجيل، والمطلوب تحوّله لمادة مذاكرة.
 
 قواعد اللغة (مهمة جدًا):
 - الشرح كله بالعامية المصرية البسيطة، زي ما طالب بيشرح لزميله.
 - المصطلح العلمي أو الإنجليزي يفضل إنجليزي زي ما هو جوه النص العربي (مثال: الـ local anesthesia بيمنع الإحساس عن طريق الـ sodium channels).
 - ممنوع تعرّب المصطلحات، وممنوع تكتب شرح إنجليزي كامل.
-- لو المحاضرة نفسها إنجليزي، افهمها واشرحها بنفس القاعدة.
+- لو النص فيه كلام إنجليزي، سيبه إنجليزي زي ما هو.
 
 قواعد المحتوى:
-- اشتغل على اللي اتقال في التسجيل بس. متضيفش معلومات من بره، ولو حاجة مش مسموعة سيبها.
+- اشتغل على اللي في النص بس. متضيفش معلومات من بره.
 - أي مادة وأي كلية، متفتكرش إن المحاضرة طب أو صيدلة.
-- الأرقام والأسماء اللي مش واضحة في التسجيل، اكتبها وحط جنبها (راجعها).
+- الأرقام والأسماء اللي مش واضحة، اكتبها وحط جنبها (راجعها).
 
-المخرجات:
-- title: عنوان قصير للمحاضرة بالعربي.
+المخرجات (JSON بس، من غير أي كلام حواليه):
+- title: عنوان قصير بالعربي.
 - summary: ملخص من 4 لـ 8 سطور بنفس أسلوب الشرح.
 - key_points: من 6 لـ 12 نقطة، كل نقطة term (المصطلح الإنجليزي) و explanation (شرح بالمصري).
-- flashcards: من 8 لـ 16 كارت، سؤال وجواب، السؤال بالمصري والمصطلح إنجليزي.
-- questions: من 6 لـ 12 سؤال اختيار من متعدد، كل سؤال 4 اختيارات، answer_index رقم الاختيار الصح من صفر، و why شرح قصير ليه ده الصح.
-- transcript: نص المحاضرة منظم في فقرات، بالمصري اللي اتقال، والمصطلحات إنجليزي.`;
+- flashcards: من 8 لـ 16 كارت، q و a.
+- questions: من 6 لـ 12 سؤال، q و options (4) و answer_index (رقم من صفر) و why.
+- transcript: النص منظم في فقرات، بالمصري اللي اتقال، والمصطلحات إنجليزي.`;
 
-const SCHEMA = {
-    type: 'OBJECT',
-    properties: {
-        title: { type: 'STRING' },
-        summary: { type: 'STRING' },
-        key_points: {
-            type: 'ARRAY',
-            items: { type: 'OBJECT', properties: { term: { type: 'STRING' }, explanation: { type: 'STRING' } }, required: ['term', 'explanation'] },
-        },
-        flashcards: {
-            type: 'ARRAY',
-            items: { type: 'OBJECT', properties: { q: { type: 'STRING' }, a: { type: 'STRING' } }, required: ['q', 'a'] },
-        },
-        questions: {
-            type: 'ARRAY',
-            items: {
-                type: 'OBJECT',
-                properties: {
-                    q: { type: 'STRING' },
-                    options: { type: 'ARRAY', items: { type: 'STRING' } },
-                    answer_index: { type: 'INTEGER' },
-                    why: { type: 'STRING' },
-                },
-                required: ['q', 'options', 'answer_index', 'why'],
-            },
-        },
-        transcript: { type: 'STRING' },
-    },
-    required: ['title', 'summary', 'key_points', 'flashcards', 'questions', 'transcript'],
-};
+const DEVICE_KEY = 'doctory.device.v1';
 
-function blobToBase64(blob) {
-    return new Promise((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
-        fr.onerror = () => reject(fr.error);
-        fr.readAsDataURL(blob);
-    });
-}
-
-function apiError(status, body) {
-    let detail = '';
-    try { detail = (JSON.parse(body).error || {}).message || ''; } catch (e) { /* ignore */ }
-    if (status === 400 && /API key/i.test(detail)) return 'المفتاح مش صح. راجع المفتاح من Google AI Studio.';
-    if (status === 400) return 'الطلب اترفض: ' + (detail || 'جرّب تاني.');
-    if (status === 403) return 'المفتاح مش مفعّل على Gemini API. افتح Google AI Studio وفعّل المفتاح.';
-    if (status === 413) return 'التسجيل كبير على الرفعة الواحدة. سجّل المحاضرة على أجزاء أقصر.';
-    if (status === 429) return 'وصلت لحد الاستخدام المجاني دلوقتي. استنى دقيقة وجرّب تاني.';
-    if (status >= 500) return 'سيرفر Gemini مش متاح دلوقتي. جرّب بعد شوية.';
-    return 'حصل خطأ (' + status + '). ' + (detail || '');
-}
-
-async function analyzeAudio(blob, key) {
-    const data = await blobToBase64(blob);
-    const mime = blob.type || 'audio/webm';
-    const body = {
-        contents: [{ role: 'user', parts: [{ text: PROMPT }, { inline_data: { mime_type: mime, data } }] }],
-        generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 8192,
-            responseMimeType: 'application/json',
-            responseSchema: SCHEMA,
-            thinkingConfig: { thinkingBudget: 0 },
-        },
-    };
-    const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-    );
-    if (!res.ok) {
-        const text = await res.text();
-        throw new Error(apiError(res.status, text));
+function deviceId() {
+    let id = '';
+    try { id = localStorage.getItem(DEVICE_KEY) || ''; } catch (e) { /* ignore */ }
+    if (!id) {
+        id = 'd' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-6);
+        try { localStorage.setItem(DEVICE_KEY, id); } catch (e) { /* ignore */ }
     }
-    const json = await res.json();
-    const cand = (json.candidates || [])[0] || {};
-    const parts = ((cand.content || {}).parts) || [];
-    const raw = parts.map((p) => p.text || '').join('');
-    if (!raw) throw new Error('Gemini رجّع رد فاضي. جرّب تاني.');
-    let parsed;
-    try { parsed = JSON.parse(raw); } catch (e) { throw new Error('الرد مش مفهوم. جرّب تاني.'); }
-    return parsed;
+    return id;
+}
+
+function apiError(status, detail) {
+    if (status === 429) return detail || 'وصلت لحد الاستخدام النهارده. الحد بيرجع بكرة.';
+    if (status === 413) return 'التسجيل كبير. سجّل المحاضرة على أجزاء أقصر.';
+    if (status === 503) return 'الخدمة مشغولة دلوقتي. جرّب بعد شوية.';
+    if (status >= 500) return 'الخدمة مش متاحة دلوقتي. جرّب بعد شوية.';
+    return detail || ('حصل خطأ (' + status + '). جرّب تاني.');
+}
+
+async function callApi(path, body, mime) {
+    const headers = mime
+        ? { 'Content-Type': 'application/octet-stream', 'X-Device': deviceId(), 'X-Mime': mime }
+        : { 'Content-Type': 'application/json' };
+    const res = await fetch(API_BASE + path, {
+        method: 'POST',
+        headers,
+        body: mime ? body : JSON.stringify(Object.assign({ device: deviceId() }, body)),
+    });
+    let json = null;
+    try { json = await res.json(); } catch (e) { /* ignore */ }
+    if (!res.ok) throw new Error(apiError(res.status, json && json.error));
+    return json || {};
+}
+
+async function getQuota() {
+    try {
+        const res = await fetch(API_BASE + '/quota?device=' + encodeURIComponent(deviceId()));
+        if (!res.ok) return null;
+        const q = await res.json();
+        return q && typeof q.used === 'number' ? q : null;
+    } catch (e) { return null; }
+}
+
+async function refreshQuota() {
+    const q = await getQuota();
+    if (q) { state.quota = q; render(); }
+}
+
+async function transcribe(blob) {
+    const out = await callApi('/transcribe', blob, blob.type || 'audio/webm');
+    if (!out.text) throw new Error('التفريغ رجع فاضي. جرّب تسجيل أوضح.');
+    return out.text;
+}
+
+async function analyzeText(transcript) {
+    const out = await callApi('/analyze', { transcript });
+    const d = out.data;
+    if (!d || !d.summary) throw new Error('التحليل مش رجع نتيجة. جرّب تاني.');
+    return d;
 }
 
 /* ---------------- recording ---------------- */
@@ -387,12 +368,6 @@ function stopMeter() {
 async function processLecture(id) {
     const lec = state.lectures.find((l) => l.id === id);
     if (!lec) return;
-    if (!state.settings.apiKey) {
-        lec.status = 'needs-key';
-        saveLectures();
-        render();
-        return;
-    }
     lec.status = 'processing';
     lec.error = '';
     saveLectures();
@@ -400,7 +375,9 @@ async function processLecture(id) {
     try {
         const blob = await idbGet(id);
         if (!blob) throw new Error('ملف التسجيل مش موجود على الجهاز.');
-        const data = await analyzeAudio(blob, state.settings.apiKey);
+        const text = await transcribe(blob);
+        const data = await analyzeText(text);
+        if (!data.transcript) data.transcript = text;
         lec.data = data;
         lec.title = data.title || lec.title;
         lec.status = 'ready';
@@ -408,6 +385,7 @@ async function processLecture(id) {
         saveLectures();
         render();
         toast('المحاضرة جاهزة');
+        refreshQuota();
     } catch (err) {
         lec.status = 'error';
         lec.error = (err && err.message) || 'حصل خطأ.';
@@ -469,7 +447,7 @@ function statusPill(lec) {
     if (lec.demo) return '<span class="pill grey">نسخة تجريبية</span>';
     if (lec.status === 'ready') return '<span class="pill">جاهزة</span>';
     if (lec.status === 'processing') return '<span class="pill amber">بيتفّرغ…</span>';
-    if (lec.status === 'needs-key') return '<span class="pill amber">محتاجة مفتاح</span>';
+    if (lec.status === 'needs-key') return '<span class="pill grey">مستنية</span>';
     if (lec.status === 'error') return '<span class="pill red">في مشكلة</span>';
     return '<span class="pill grey">لسه</span>';
 }
@@ -509,16 +487,14 @@ function viewHome() {
             <input type="file" accept="audio/*" data-action="pick-file" style="display:none" />
         </label>
 
-        ${state.settings.apiKey ? '' : `
         <div class="card sand">
             <div class="row">
                 <div class="col">
-                    <span class="bold" style="font-size:13.5px">اربط مفتاحك المجاني</span>
-                    <span class="small muted">من Google AI Studio، في خطوتين، وبلا حد.</span>
+                    <span class="bold" style="font-size:13.5px">استخدامك النهارده</span>
+                    <span class="small muted">${state.quota ? `${state.quota.used} من ${state.quota.limit} محاضرات` : 'بيتحسب أول ما تفرّغ محاضرة'}</span>
                 </div>
-                <button class="btn small" data-action="nav" data-to="settings">اربط</button>
             </div>
-        </div>`}
+        </div>
 
         <div class="row" style="margin-top:6px">
             <span class="bold" style="font-size:13.5px">آخر محاضراتك</span>
@@ -559,9 +535,9 @@ function viewLecture(lec) {
     if (lec.status === 'needs-key') {
         body = `<div class="card sand">
             <div class="col" style="gap:8px">
-                <span class="bold">المحاضرة متسجلة، بس محتاجة مفتاحك</span>
-                <span class="small muted">اربط مفتاحك المجاني من Google AI Studio مرة واحدة، وهنفرّغ المحاضرة على طول.</span>
-                <button class="btn" data-action="nav" data-to="settings">اربط مفتاحي</button>
+                <span class="bold">التسجيل محفوظ على جهازك</span>
+                <span class="small muted">دوس تفريغ وهنحوّله لملخص وكروت وأسئلة.</span>
+                <button class="btn" data-action="retry" data-id="${lec.id}">فرّغ المحاضرة</button>
             </div>
         </div>`;
     } else if (lec.status === 'processing') {
@@ -658,15 +634,14 @@ function viewSettings() {
     ${topbar('حسابي', 'home')}
     <div class="screen">
         <div class="card">
-            <div class="row" style="margin-bottom:6px">
-                <span class="bold" style="font-size:13.5px">مفتاحك</span>
-                ${s.apiKey ? '<span class="pill">مربوط</span>' : '<span class="pill amber">مش مربوط</span>'}
+            <div class="row">
+                <div class="col">
+                    <span class="bold" style="font-size:13.5px">استخدامك النهارده</span>
+                    <span class="small muted">${state.quota ? `${state.quota.used} من ${state.quota.limit} محاضرات` : 'بيتحسب أول ما تفرّغ محاضرة'}</span>
+                </div>
+                <span class="pill">${DAILY_LIMIT} في اليوم</span>
             </div>
-            <div class="field">
-                <input id="key" type="password" inputmode="text" autocomplete="off" placeholder="الصق المفتاح هنا" value="${esc(s.apiKey)}" />
-            </div>
-            <p class="hint">هاته من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> مجانًا: اضغط Create API key، وانسخه والصقه هنا. المفتاح بيتحفظ على جهازك بس ومش بيتبعت لحد غير جوجل.</p>
-            <button class="btn" data-action="save-key" style="margin-top:10px">احفظ المفتاح</button>
+            <p class="hint">الحد بيرجع تاني كل يوم الساعة ١٢ بالليل.</p>
         </div>
 
         <div class="card">
@@ -767,13 +742,6 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'retry') {
         processLecture(btn.dataset.id);
-    } else if (a === 'save-key') {
-        const v = (document.getElementById('key') || {}).value || '';
-        state.settings.apiKey = v.trim();
-        saveSettings();
-        toast(state.settings.apiKey ? 'المفتاح اتحفظ على جهازك' : 'المفتاح اتفضى');
-        const pending = state.lectures.find((l) => l.status === 'needs-key');
-        if (state.settings.apiKey && pending) { processLecture(pending.id); }
     } else if (a === 'save-profile') {
         state.settings.faculty = (document.getElementById('faculty') || {}).value || '';
         state.settings.year = (document.getElementById('year') || {}).value || '';
@@ -786,10 +754,10 @@ document.addEventListener('click', async (e) => {
         if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
         setTimeout(() => location.reload(), 400);
     } else if (a === 'wipe') {
-        if (!confirm('هتمسح كل المحاضرات والمفتاح من الجهاز. متأكد؟')) return;
+        if (!confirm('هتمسح كل المحاضرات من الجهاز. متأكد؟')) return;
         localStorage.removeItem(LS_LECTURES);
         localStorage.removeItem(LS_SETTINGS);
-        state.settings = { apiKey: '', faculty: '', year: '', autoDeleteAudio: false };
+        state.settings = { faculty: '', year: '', autoDeleteAudio: false };
         state.lectures = [];
         loadLectures();
         saveLectures();
@@ -866,6 +834,7 @@ function boot() {
     loadLectures();
     state.route = routeFromHash();
     render();
+    refreshQuota();
     registerSW();
     setInterval(() => { if (state.rec) render(); }, 1000);
     setInterval(() => checkForUpdate(false), 30 * 60 * 1000);
