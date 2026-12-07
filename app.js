@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.20.2';
+const APP_VERSION = '0.20.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1191,7 +1191,8 @@ function paperBlocksHtml(blocks) {
 }
 
 function paperHead(lec, sub) {
-    return `<div class="paper-meta">${esc(lec.subject || '')}${sub ? ' · ' + esc(sub) : ''}</div>
+    const bits = [String(lec.subject || '').trim(), String(sub || '').trim()].filter(Boolean);
+    return `<div class="paper-meta">${esc(bits.join(' · '))}</div>
         <div class="paper-rule"></div>`;
 }
 

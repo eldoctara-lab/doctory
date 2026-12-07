@@ -278,3 +278,6 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .paper-pt-t { font-size:15px; font-weight:600; color:var(--ink); line-height:1.7; text-align:left; }
 .paper-pt-e { font-size:14px; line-height:1.8; color:#3D4E4A; margin-top:4px; text-align:left; }
 .paper-pt-a { font-size:13.5px; line-height:2; color:var(--ink2); margin-top:4px; text-align:right; }
+
+.paper .term-tap, .paper .term-tap bdi { border-bottom: 0 !important; text-decoration: none !important; }
+.paper .term-tap { color: inherit; }
