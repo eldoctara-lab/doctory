@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.21.4';
+const APP_VERSION = '0.22.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1713,9 +1713,14 @@ function viewLecture(lec) {
                 <p class="hint" style="margin:8px 2px 0">الفيديو شرائح من ملخصك، والصوت بيقراها.</p>
             </div>`;
         } else {
-            body = `<div class="card sand"><div class="col" style="gap:8px">
+            const orient = (v && v.orient) || 'portrait';
+            body = `<div class="card"><div class="col" style="gap:12px">
                 <span class="bold">فيديو من المحاضرة</span>
-                <span class="small muted">هعمل شرائح من العنوان وأهم النقاط، وأقراها بصوت عربي، وأطلعلك فيديو تنزّله أو تتفرج عليه هنا.</span>
+                <span class="small muted">مشاهد من العنوان وأهم النقاط، نص بيظهر بالتدريج، تعليق مكتوب على الشاشة، وصوت بيقرا المشهد.</span>
+                <div class="row" style="gap:8px">
+                    <button class="btn small ${orient === 'portrait' ? '' : 'ghost'}" data-action="video-orient" data-o="portrait">رأسي ٩:١٦</button>
+                    <button class="btn small ${orient === 'landscape' ? '' : 'ghost'}" data-action="video-orient" data-o="landscape">أفقي ١٦:٩</button>
+                </div>
                 <button class="btn" data-action="video" data-id="${lec.id}">اعمل الفيديو</button>
                 <span class="small muted">${esc(ttsEngineLabel())}</span></div></div>`;
         }
@@ -2517,48 +2522,79 @@ async function fetchTtsBuffer(text) {
     return out;
 }
 
-function drawSlide(ctx2d, W, H, slide, idx, total) {
-    ctx2d.fillStyle = '#FBF9F4';
+function drawScene(ctx2d, W, H, scene, el, idx, total) {
+    const land = W > H;
+    const M = Math.round(W * 0.075);
+    const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+    ctx2d.fillStyle = '#FFFFFF';
     ctx2d.fillRect(0, 0, W, H);
     ctx2d.fillStyle = '#0E7C6B';
-    ctx2d.fillRect(0, 0, W, 14);
-    // اتجاه الشريحة على حسب لغة المحتوى: إنجليزي = شمال، عربي = يمين.
-    const bodyText = String(slide.title || '') + ' ' + (slide.lines || []).join(' ');
-    const arCount = (bodyText.match(/[\u0600-\u06FF]/g) || []).length;
-    const laCount = (bodyText.match(/[A-Za-z]/g) || []).length;
-    const ltr = laCount > arCount;
-    ctx2d.direction = ltr ? 'ltr' : 'rtl';
-    ctx2d.textAlign = ltr ? 'left' : 'right';
-    const edgeX = ltr ? 60 : W - 60;
-    ctx2d.fillStyle = '#12211F';
-    ctx2d.font = 'bold 44px "IBM Plex Sans Arabic", system-ui, sans-serif';
-    const wrap = (text, maxW, font, color, startY, lh) => {
-        ctx2d.font = font;
-        ctx2d.fillStyle = color;
-        const words = String(text || '').split(' ');
-        let line = '';
-        let y = startY;
-        words.forEach((w) => {
-            const test = line ? line + ' ' + w : w;
-            if (ctx2d.measureText(test).width > maxW && line) {
-                ctx2d.fillText(line, edgeX, y);
-                y += lh;
-                line = w;
-            } else line = test;
-        });
-        if (line) { ctx2d.fillText(line, edgeX, y); y += lh; }
-        return y;
-    };
-    let y = 150;
-    y = wrap(slide.title, W - 120, 'bold 46px "IBM Plex Sans Arabic", system-ui, sans-serif', '#12211F', y, 62);
-    y += 30;
-    (slide.lines || []).forEach((ln) => {
-        y = wrap('• ' + ln, W - 140, '30px "IBM Plex Sans Arabic", system-ui, sans-serif', '#31403D', y, 46) + 10;
-    });
-    ctx2d.fillStyle = '#8A9A96';
-    ctx2d.font = '24px "IBM Plex Sans Arabic", system-ui, sans-serif';
+    ctx2d.fillRect(0, 0, W, 10);
+    const prog = scene.dur ? Math.min(1, el / scene.dur) : 0;
+    ctx2d.fillStyle = '#0E7C6B';
+    ctx2d.fillRect(0, 10, W * prog, 4);
     ctx2d.textAlign = 'left';
-    ctx2d.fillText('دكتوري · ' + (idx + 1) + '/' + total, 60, H - 50);
+    ctx2d.direction = 'ltr';
+    ctx2d.font = '500 ' + Math.round(W * 0.022) + 'px Inter, sans-serif';
+    ctx2d.fillStyle = '#8A9A96';
+    ctx2d.fillText(String(idx + 1) + ' / ' + total, M, Math.round(H * 0.085));
+    const tIn = ease((el - 0.05) / 0.55);
+    const titleSize = Math.round(W * (land ? 0.058 : 0.062));
+    ctx2d.font = '600 ' + titleSize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
+    ctx2d.textAlign = land ? 'left' : 'right';
+    ctx2d.direction = 'rtl';
+    ctx2d.fillStyle = '#111A18';
+    const titleY = Math.round(H * (land ? 0.26 : 0.24)) + Math.round((1 - tIn) * 24);
+    ctx2d.globalAlpha = tIn;
+    const titleLines = wrapText(String(scene.title || ''), land ? 34 : 24, 2);
+    const tLh = Math.round(titleSize * 1.35);
+    titleLines.forEach((ln, i) => {
+        const x = land ? M : W - M;
+        ctx2d.fillText(ln, x, titleY + i * tLh);
+    });
+    ctx2d.globalAlpha = 1;
+    const bodySize = Math.round(W * (land ? 0.032 : 0.036));
+    const bLh = Math.round(bodySize * 1.7);
+    let y = titleY + titleLines.length * tLh + Math.round(H * 0.06);
+    ctx2d.font = '400 ' + bodySize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
+    (scene.lines || []).slice(0, 4).forEach((ln, i) => {
+        const p = ease((el - 0.35 - i * 0.18) / 0.5);
+        if (p <= 0) return;
+        ctx2d.globalAlpha = p;
+        ctx2d.fillStyle = '#33403C';
+        ctx2d.direction = 'rtl';
+        ctx2d.textAlign = land ? 'left' : 'right';
+        const x = land ? M : W - M;
+        wrapText(String(ln || ''), land ? 52 : 34, 3).forEach((piece) => {
+            ctx2d.fillText(piece, x, y);
+            y += bLh;
+        });
+        y += Math.round(bLh * 0.35);
+    });
+    ctx2d.globalAlpha = 1;
+    const capIn = ease((el - 0.9) / 0.5);
+    if (capIn > 0 && scene.say) {
+        const capSize = Math.round(W * (land ? 0.024 : 0.028));
+        const capH = Math.round(capSize * 3.4);
+        const capY = H - Math.round(H * 0.13) - capH;
+        ctx2d.globalAlpha = capIn;
+        ctx2d.fillStyle = '#F4F2EC';
+        ctx2d.fillRect(M, capY, W - M * 2, capH);
+        ctx2d.fillStyle = '#0E7C6B';
+        ctx2d.fillRect(M, capY, 6, capH);
+        ctx2d.font = '400 ' + capSize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
+        ctx2d.fillStyle = '#44514C';
+        ctx2d.direction = 'rtl';
+        ctx2d.textAlign = 'right';
+        const capLines = wrapText(String(scene.say || ''), land ? 60 : 40, 2);
+        capLines.forEach((ln, i) => ctx2d.fillText(ln, W - M - 16, capY + Math.round(capSize * 1.5) + i * Math.round(capSize * 1.5)));
+        ctx2d.globalAlpha = 1;
+    }
+    ctx2d.font = '500 ' + Math.round(W * 0.02) + 'px "IBM Plex Sans Arabic", sans-serif';
+    ctx2d.fillStyle = '#8A9A96';
+    ctx2d.textAlign = 'left';
+    ctx2d.direction = 'ltr';
+    ctx2d.fillText('Doctory', M, H - Math.round(H * 0.05));
 }
 
 async function makeLectureVideo(lec) {
@@ -2572,7 +2608,8 @@ async function makeLectureVideo(lec) {
         slides.push({ title: p.term || '', lines: [p.explanation || ''], say: (p.term || '') + '. ' + (p.explanation || '') });
     });
     if (slides.length < 2) { state.video = { busy: false, pct: 0, stage: '', url: '', err: 'المحاضرة مفيهاش نقاط كفاية لعمل فيديو.' }; render(); return; }
-    state.video = { busy: true, pct: 2, stage: 'بجهّز الصوت', url: '', err: '' };
+    const wantOrient = (state.video && state.video.orient) || 'portrait';
+    state.video = { busy: true, pct: 2, stage: 'بجهّز الصوت', url: '', err: '', orient: wantOrient };
     render();
     try {
         const bufs = [];
@@ -2582,8 +2619,9 @@ async function makeLectureVideo(lec) {
             renderVideoCard();
             bufs.push(await fetchTtsBuffer(slides[i].say));
         }
-        const W = 720;
-        const H = 1280;
+        const land = wantOrient === 'landscape';
+        const W = land ? 1280 : 720;
+        const H = land ? 720 : 1280;
         const canvas = document.createElement('canvas');
         canvas.width = W;
         canvas.height = H;
@@ -2594,33 +2632,46 @@ async function makeLectureVideo(lec) {
         const dest = ac.createMediaStreamDestination();
         const track = dest.stream.getAudioTracks()[0];
         if (track) stream.addTrack(track);
-        const mime = ['video/webm;codecs=vp8,opus', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+        const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
+            .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
         const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1500000 } : undefined);
         const chunks = [];
         rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
         const stopped = new Promise((r) => { rec.onstop = r; });
-        drawSlide(ctx2d, W, H, slides[0], 0, slides.length);
+        let raf = 0;
+        let cur = { scene: { title: '', lines: [], say: '', dur: 1 }, el: 0, idx: 0 };
+        const tick = () => {
+            drawScene(ctx2d, W, H, cur.scene, cur.el, cur.idx, slides.length);
+            raf = requestAnimationFrame(tick);
+        };
+        tick();
         rec.start();
         for (let i = 0; i < slides.length; i++) {
-            drawSlide(ctx2d, W, H, slides[i], i, slides.length);
+            cur = { scene: { title: slides[i].title, lines: slides[i].lines, say: slides[i].say, dur: bufs[i].duration }, el: 0, idx: i };
             state.video.pct = Math.round(32 + (i / slides.length) * 66);
-            state.video.stage = 'بيسجّل الشريحة ' + (i + 1) + ' من ' + slides.length;
+            state.video.stage = 'بيسجّل المشهد ' + (i + 1) + ' من ' + slides.length;
             renderVideoCard();
+            const t0 = performance.now();
             const src = ac.createBufferSource();
             src.buffer = bufs[i];
             src.connect(dest);
-            await new Promise((res) => { src.onended = res; src.start(); });
+            const played = new Promise((res) => { src.onended = res; src.start(); });
+            await played;
+            cur.el = (performance.now() - t0) / 1000;
+            drawScene(ctx2d, W, H, cur.scene, cur.el, cur.idx, slides.length);
+            await new Promise((r) => setTimeout(r, 220));
         }
         rec.stop();
+        cancelAnimationFrame(raf);
         await stopped;
         try { await ac.close(); } catch (e) { /* ignore */ }
-        const blob = new Blob(chunks, { type: 'video/webm' });
+        const blob = new Blob(chunks, { type: (mime || 'video/webm').split(';')[0] });
         if (!blob.size) throw new Error('الفيديو طلع فاضي. جرّب تاني.');
         if (state.video.url) { try { URL.revokeObjectURL(state.video.url); } catch (e) { /* ignore */ } }
-        state.video = { busy: false, pct: 100, stage: '', url: URL.createObjectURL(blob), err: '' };
+        state.video = { busy: false, pct: 100, stage: '', url: URL.createObjectURL(blob), err: '', orient: wantOrient };
         render();
     } catch (e) {
-        state.video = { busy: false, pct: 0, stage: '', url: '', err: (e && e.message) || 'مش قادر أعمل الفيديو.' };
+        state.video = { busy: false, pct: 0, stage: '', url: '', err: (e && e.message) || 'مش قادر أعمل الفيديو.', orient: wantOrient };
         render();
     }
 }
@@ -3014,6 +3065,9 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'pdf') {
         // PDF vector من محرك المتصفح: عربي مظبوط ١٠٠٪ والنص قابل للبحث.
         printPaper();
+    } else if (a === 'video-orient') {
+        state.video = Object.assign({ busy: false, pct: 0, stage: '', url: '', err: '' }, state.video || {}, { orient: btn.dataset.o });
+        render();
     } else if (a === 'group-open') {
         state.ui.group = { subject: btn.dataset.subject || '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 };
         state.route = { name: 'group', id: btn.dataset.subject || '', tab: 'summary' };
