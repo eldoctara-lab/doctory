@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.20.1';
+const APP_VERSION = '0.20.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1288,14 +1288,14 @@ function paperToJpegs(lec) {
     // العنوان
     ctx.direction = 'ltr';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 40px Cairo, system-ui, sans-serif';
+    ctx.font = 'bold 40px "IBM Plex Sans Arabic", system-ui, sans-serif';
     ctx.fillStyle = '#12211F';
     const title = String(lec.title || '');
     const tw = ctx.measureText(title).width;
-    if (tw > W - M * 2) { ctx.font = 'bold 30px Cairo, system-ui, sans-serif'; }
+    if (tw > W - M * 2) { ctx.font = 'bold 30px "IBM Plex Sans Arabic", system-ui, sans-serif'; }
     ctx.fillText(title, W / 2, y + 30);
     y += 60;
-    ctx.font = '22px Cairo, system-ui, sans-serif';
+    ctx.font = '22px "IBM Plex Sans Arabic", system-ui, sans-serif';
     ctx.fillStyle = '#8A9A96';
     ctx.fillText(String(lec.subject || ''), W / 2, y);
     y += 30;
@@ -1305,25 +1305,25 @@ function paperToJpegs(lec) {
     // الملخص: كل سطر إنجليزي وتحته العربي
     ctx.textAlign = 'left';
     ctx.direction = 'ltr';
-    ctx.font = 'bold 22px Cairo, system-ui, sans-serif';
+    ctx.font = 'bold 22px "IBM Plex Sans Arabic", system-ui, sans-serif';
     ctx.fillStyle = '#0E7C6B';
     ctx.fillText('SUMMARY', M, y);
     y += 40;
     summaryBlocks(d).forEach((b, i) => {
         need(120);
-        ctx.font = 'bold 20px Cairo, system-ui, sans-serif';
+        ctx.font = 'bold 20px "IBM Plex Sans Arabic", system-ui, sans-serif';
         ctx.fillStyle = '#0E7C6B';
         ctx.textAlign = 'left';
         ctx.direction = 'ltr';
         ctx.fillText(String(i + 1) + '.', M, y);
-        wrap(b.en, '26px Cairo, system-ui, sans-serif', '#12211F', 40, false, M + 46, W - M * 2 - 46);
-        if (b.ar) wrap(b.ar, '24px Cairo, system-ui, sans-serif', '#5A6B67', 38, true, M + 46, W - M * 2 - 46);
+        wrap(b.en, '26px Inter, sans-serif', '#12211F', 40, false, M + 46, W - M * 2 - 46);
+        if (b.ar) wrap(b.ar, '24px "IBM Plex Sans Arabic", system-ui, sans-serif', '#5A6B67', 38, true, M + 46, W - M * 2 - 46);
         y += 18;
     });
     // أهم النقاط
     need(80);
     y += 16;
-    ctx.font = 'bold 22px Cairo, system-ui, sans-serif';
+    ctx.font = 'bold 22px "IBM Plex Sans Arabic", system-ui, sans-serif';
     ctx.fillStyle = '#0E7C6B';
     ctx.textAlign = 'left';
     ctx.direction = 'ltr';
@@ -1331,14 +1331,14 @@ function paperToJpegs(lec) {
     y += 40;
     (d.key_points || []).forEach((pt, i) => {
         need(110);
-        ctx.font = 'bold 20px Cairo, system-ui, sans-serif';
+        ctx.font = 'bold 20px "IBM Plex Sans Arabic", system-ui, sans-serif';
         ctx.fillStyle = '#0E7C6B';
         ctx.textAlign = 'left';
         ctx.direction = 'ltr';
         ctx.fillText(String(i + 1) + '.', M, y);
-        wrap(pt.term || '', 'bold 24px Cairo, system-ui, sans-serif', '#12211F', 38, false, M + 46, W - M * 2 - 46);
-        wrap(pt.explanation || '', '22px Cairo, system-ui, sans-serif', '#3D4E4A', 36, false, M + 46, W - M * 2 - 46);
-        if (pt.ar) wrap(pt.ar, '22px Cairo, system-ui, sans-serif', '#5A6B67', 36, true, M + 46, W - M * 2 - 46);
+        wrap(pt.term || '', 'bold 24px Inter, sans-serif', '#12211F', 38, false, M + 46, W - M * 2 - 46);
+        wrap(pt.explanation || '', '22px Inter, sans-serif', '#3D4E4A', 36, false, M + 46, W - M * 2 - 46);
+        if (pt.ar) wrap(pt.ar, '22px "IBM Plex Sans Arabic", system-ui, sans-serif', '#5A6B67', 36, true, M + 46, W - M * 2 - 46);
         y += 14;
     });
     // رقم الصفحة على كل صفحة
@@ -2507,7 +2507,7 @@ function drawSlide(ctx2d, W, H, slide, idx, total) {
     ctx2d.textAlign = ltr ? 'left' : 'right';
     const edgeX = ltr ? 60 : W - 60;
     ctx2d.fillStyle = '#12211F';
-    ctx2d.font = 'bold 44px Cairo, system-ui, sans-serif';
+    ctx2d.font = 'bold 44px "IBM Plex Sans Arabic", system-ui, sans-serif';
     const wrap = (text, maxW, font, color, startY, lh) => {
         ctx2d.font = font;
         ctx2d.fillStyle = color;
@@ -2526,13 +2526,13 @@ function drawSlide(ctx2d, W, H, slide, idx, total) {
         return y;
     };
     let y = 150;
-    y = wrap(slide.title, W - 120, 'bold 46px Cairo, system-ui, sans-serif', '#12211F', y, 62);
+    y = wrap(slide.title, W - 120, 'bold 46px "IBM Plex Sans Arabic", system-ui, sans-serif', '#12211F', y, 62);
     y += 30;
     (slide.lines || []).forEach((ln) => {
-        y = wrap('• ' + ln, W - 140, '30px Cairo, system-ui, sans-serif', '#31403D', y, 46) + 10;
+        y = wrap('• ' + ln, W - 140, '30px "IBM Plex Sans Arabic", system-ui, sans-serif', '#31403D', y, 46) + 10;
     });
     ctx2d.fillStyle = '#8A9A96';
-    ctx2d.font = '24px Cairo, system-ui, sans-serif';
+    ctx2d.font = '24px "IBM Plex Sans Arabic", system-ui, sans-serif';
     ctx2d.textAlign = 'left';
     ctx2d.fillText('دكتوري · ' + (idx + 1) + '/' + total, 60, H - 50);
 }
