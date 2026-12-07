@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.25.1';
+const APP_VERSION = '0.26.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2837,15 +2837,46 @@ async function renderPdfPage(lecId, pageNo, W, H) {
     if (pageNo > doc.numPages) return null;
     const page = await doc.getPage(pageNo);
     const base = page.getViewport({ scale: 1 });
-    const boxW = W - Math.round(W * 0.14);
-    const boxH = Math.round(H * 0.42);
-    const scale = Math.min(boxW / base.width, boxH / base.height);
+    const boxW = Math.round(W * 0.9);
+    const scale = (boxW * 2) / base.width;
     const vp = page.getViewport({ scale: scale });
     const cv = document.createElement('canvas');
     cv.width = Math.round(vp.width);
     cv.height = Math.round(vp.height);
     await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-    return cv;
+    return trimCanvas(cv);
+}
+
+function trimCanvas(cv) {
+    const g = cv.getContext('2d');
+    const w = cv.width;
+    const h = cv.height;
+    let data;
+    try { data = g.getImageData(0, 0, w, h).data; } catch (e) { return cv; }
+    let top = h, left = w, right = 0, bottom = 0;
+    for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+            const i = (y * w + x) * 4;
+            const lum = (data[i] * 0.3) + (data[i + 1] * 0.59) + (data[i + 2] * 0.11);
+            if (lum < 244 && data[i + 3] > 20) {
+                if (y < top) top = y;
+                if (y > bottom) bottom = y;
+                if (x < left) left = x;
+                if (x > right) right = x;
+            }
+        }
+    }
+    if (right <= left || bottom <= top) return cv;
+    const pad = Math.round(w * 0.01);
+    left = Math.max(0, left - pad); top = Math.max(0, top - pad);
+    right = Math.min(w - 1, right + pad); bottom = Math.min(h - 1, bottom + pad);
+    const cw = right - left + 1;
+    const ch = bottom - top + 1;
+    if (cw < w * 0.3 || ch < h * 0.3) return cv;
+    const out = document.createElement('canvas');
+    out.width = cw; out.height = ch;
+    out.getContext('2d').drawImage(cv, left, top, cw, ch, 0, 0, cw, ch);
+    return out;
 }
 
 function drawExplain(g, W, H, item, built, ft, pageImg) {
@@ -2862,24 +2893,31 @@ function drawExplain(g, W, H, item, built, ft, pageImg) {
     }
     const seg = (built.decoded[cur] && built.decoded[cur].seg) || { lang: 'ar', kind: 'explain', text: '' };
     const titleSize = Math.round(W * (land ? 0.056 : 0.062));
-    g.fillStyle = '#111A18';
-    g.font = '600 ' + titleSize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
-    g.direction = 'ltr';
-    g.textAlign = 'left';
-    wrapText(item.slide.title || '', land ? 40 : 22, 2).forEach((ln, i) => {
-        g.fillText(ln, M, Math.round(H * 0.13) + i * Math.round(titleSize * 1.3));
-    });
+    if (!pageImg) {
+        g.fillStyle = '#111A18';
+        g.font = '600 ' + titleSize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
+        g.direction = 'ltr';
+        g.textAlign = 'left';
+        wrapText(item.slide.title || '', land ? 40 : 22, 2).forEach((ln, i) => {
+            g.fillText(ln, M, Math.round(H * 0.13) + i * Math.round(titleSize * 1.3));
+        });
+    }
     let bodyTop = Math.round(H * (land ? 0.26 : 0.25));
     if (pageImg) {
-        const bx = Math.round((W - pageImg.width) / 2);
-        const by = Math.round(H * (land ? 0.2 : 0.19));
+        const maxW = Math.round(W * 0.9);
+        const maxH = Math.round(H * (land ? 0.52 : 0.46));
+        const k = Math.min(maxW / pageImg.width, maxH / pageImg.height);
+        const dw = Math.round(pageImg.width * k);
+        const dh = Math.round(pageImg.height * k);
+        const bx = Math.round((W - dw) / 2);
+        const by = Math.round(H * (land ? 0.11 : 0.1));
         g.fillStyle = '#FFFFFF';
-        g.fillRect(bx - 6, by - 6, pageImg.width + 12, pageImg.height + 12);
+        g.fillRect(bx - 4, by - 4, dw + 8, dh + 8);
         g.strokeStyle = '#E6E3DA';
         g.lineWidth = 2;
-        g.strokeRect(bx - 6, by - 6, pageImg.width + 12, pageImg.height + 12);
-        g.drawImage(pageImg, bx, by);
-        bodyTop = by + pageImg.height + Math.round(H * 0.04);
+        g.strokeRect(bx - 4, by - 4, dw + 8, dh + 8);
+        g.drawImage(pageImg, bx, by, dw, dh);
+        bodyTop = by + dh + Math.round(H * 0.045);
     }
     // شرح عربي كبير في النص
     const bodySize = Math.round(W * (land ? 0.04 : 0.052));
