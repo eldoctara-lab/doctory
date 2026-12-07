@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.12.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -983,9 +983,23 @@ function viewPlan() {
     ${bottomNav('home')}`;
 }
 
+const YEARS = ['الأولى', 'التانية', 'التالتة', 'الرابعة', 'الخامسة', 'السادسة'];
+
+function normYear(y) {
+    const v = String(y || '').trim();
+    if (!v) return '';
+    const map = {
+        'الاولى': 'الأولى', 'الأولى': 'الأولى',
+        'الثانية': 'التانية', 'التانية': 'التانية',
+        'الثالثة': 'التالتة', 'التالتة': 'التالتة',
+        'الرابعة': 'الرابعة', 'الخامسة': 'الخامسة', 'السادسة': 'السادسة',
+    };
+    return map[v] || v;
+}
+
 function collegeKey() {
     const c = (state.settings.faculty || '').trim();
-    const y = (state.settings.year || '').trim();
+    const y = normYear(state.settings.year);
     return c && y ? c + '|' + y : '';
 }
 
@@ -1057,7 +1071,7 @@ function viewCollege() {
                 <input id="libcollege" value="${esc(college)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
                 <span class="bold" style="font-size:13.5px">الفرقة</span>
                 <select id="libyear" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff">
-                    ${['', 'الأولى', 'التانية', 'التالتة', 'الرابعة', 'الخامسة', 'السادسة'].map((y) => `<option value="${y}" ${year === y ? 'selected' : ''}>${y || 'اختار الفرقة'}</option>`).join('')}
+                    ${[''].concat(YEARS).map((y) => `<option value="${y}" ${normYear(year) === y ? 'selected' : ''}>${y || 'اختار الفرقة'}</option>`).join('')}
                 </select>
                 <button class="btn" data-action="lib-save">${sh.loading ? 'بيحمّل…' : 'احفظ واعرض المكتبة'}</button>
                 <span class="small muted">بتتحدد مرة واحدة، وبعد كده كل محاضرات كليتك بتظهرلك على طول.</span>
@@ -1154,7 +1168,7 @@ function viewSettings() {
             <div class="field" style="margin-top:10px">
                 <label for="year">الفرقة</label>
                 <select id="year">
-                    ${['', 'الأولى', 'التانية', 'التالتة', 'الرابعة', 'الخامسة', 'السادسة'].map((y) => `<option value="${y}" ${s.year === y ? 'selected' : ''}>${y || 'اختار الفرقة'}</option>`).join('')}
+                    ${[''].concat(YEARS).map((y) => `<option value="${y}" ${normYear(s.year) === y ? 'selected' : ''}>${y || 'اختار الفرقة'}</option>`).join('')}
                 </select>
             </div>
             <button class="btn ghost small" data-action="save-profile" style="margin-top:12px">احفظ</button>
@@ -1295,7 +1309,7 @@ document.addEventListener('click', async (e) => {
         state.ui.shareConfirm = null;
         render();
         try {
-            await callApi('/share', { college: state.settings.faculty, year: state.settings.year, subject: lec.subject, title: lec.title, data: lec.data });
+            await callApi('/share', { college: state.settings.faculty, year: normYear(state.settings.year), subject: lec.subject, title: lec.title, data: lec.data });
             state.shared.loadedFor = '';
             toast('اتنشرت في مكتبة كليتك');
         } catch (err) {
@@ -1306,7 +1320,7 @@ document.addEventListener('click', async (e) => {
         const year = ((document.getElementById('libyear') || {}).value || '').trim();
         if (!college || !year) { toast('اكتب الكلية واختار الفرقة الأول.'); return; }
         state.settings.faculty = college;
-        state.settings.year = year;
+        state.settings.year = normYear(year);
         saveSettings();
         state.shared = { ...state.shared, editing: false, loadedFor: '', subject: '', items: null };
         await loadCollege();
@@ -1459,7 +1473,7 @@ document.addEventListener('click', async (e) => {
         processLecture(btn.dataset.id);
     } else if (a === 'save-profile') {
         state.settings.faculty = (document.getElementById('faculty') || {}).value || '';
-        state.settings.year = (document.getElementById('year') || {}).value || '';
+        state.settings.year = normYear((document.getElementById('year') || {}).value);
         saveSettings();
         toast('اتحفظ');
     } else if (a === 'check-update') {
