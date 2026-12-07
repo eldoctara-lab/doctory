@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.26.3';
+const APP_VERSION = '0.27.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2956,10 +2956,45 @@ function drawExplain(g, W, H, item, built, ft, pageImg) {
     g.textAlign = seg.lang === 'en' ? 'left' : 'right';
     const x = seg.lang === 'en' ? M : W - M;
     let y = bodyTop;
-    wrapText(seg.text || '', land ? 52 : 28, 6).forEach((ln) => {
-        g.fillText(ln, x, y);
-        y += Math.round(bodySize * 1.75);
+    const lines = wrapText(seg.text || '', land ? 52 : 28, 6);
+    const lineH = Math.round(bodySize * 1.75);
+    // القلم: بنحسب إحنا فين في الكلام وبنعلّم السطر اللي بيتقرا دلوقتي
+    const segStart = built.starts[cur] || 0;
+    const segDur = (built.decoded[cur] && built.decoded[cur].dur) || 1;
+    const prog = Math.max(0, Math.min(1, (ft - segStart) / segDur));
+    const totalChars = lines.reduce((n, l) => n + l.length, 0) || 1;
+    let upto = prog * totalChars;
+    let penX = x;
+    let penY = y;
+    lines.forEach((ln, li) => {
+        const lineY = y + li * lineH;
+        const lineChars = ln.length;
+        const take = Math.max(0, Math.min(lineChars, upto));
+        if (take > 0) {
+            const shown = ln.slice(0, Math.ceil(take));
+            const w = g.measureText(shown).width;
+            const pad = Math.round(bodySize * 0.18);
+            g.fillStyle = 'rgba(14,124,107,0.10)';
+            if (seg.lang === 'en') g.fillRect(x - pad, lineY - bodySize * 0.95, w + pad * 2, bodySize * 1.35);
+            else g.fillRect(x - w - pad, lineY - bodySize * 0.95, w + pad * 2, bodySize * 1.35);
+            g.fillStyle = 'rgba(14,124,107,0.85)';
+            const underY = lineY + Math.round(bodySize * 0.34);
+            if (seg.lang === 'en') g.fillRect(x, underY, w, Math.max(2, Math.round(bodySize * 0.09)));
+            else g.fillRect(x - w, underY, w, Math.max(2, Math.round(bodySize * 0.09)));
+            penX = seg.lang === 'en' ? x + w : x - w;
+            penY = underY;
+        }
+        upto -= lineChars;
+        g.fillStyle = seg.lang === 'en' ? '#0E7C6B' : '#33403C';
+        g.fillText(ln, x, lineY);
     });
+    if (prog > 0.02) {
+        g.beginPath();
+        g.arc(penX, penY, Math.max(3, Math.round(W * 0.008)), 0, Math.PI * 2);
+        g.fillStyle = '#0E7C6B';
+        g.fill();
+    }
+    y = y + lines.length * lineH;
     // تعليق عربي قصير تحت بمسافة أمان
     const cap = String(item.script.caption || '');
     if (cap) {
