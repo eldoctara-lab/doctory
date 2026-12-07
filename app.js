@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.18';
+const APP_VERSION = '0.16.19';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1080,7 +1080,7 @@ function viewLecture(lec) {
             </div>
         </div>`;
     } else if (tab === 'summary') {
-        body = `<div class="card sand summary">${rich(d.summary || '')}</div>
+        body = `<div class="card sand summary" dir="auto">${rich(d.summary || '')}</div>
             <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
                 <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
@@ -1134,8 +1134,8 @@ function viewLecture(lec) {
             <div class="point">
                 <span class="dot"></span>
                 <span class="col" style="gap:2px">
-                    <span class="term">${rich(p.term)}</span>
-                    <span class="exp">${rich(p.explanation)}</span>
+                    <span class="term" dir="auto">${rich(p.term)}</span>
+                    <span class="exp" dir="auto">${rich(p.explanation)}</span>
                 </span>
             </div>`).join('');
     } else if (tab === 'compare') {
@@ -1152,8 +1152,8 @@ function viewLecture(lec) {
                 <div class="card sand" style="overflow-x:auto;margin-bottom:10px">
                     <div class="bold" style="margin-bottom:8px">${rich(t.title || '')}</div>
                     <table class="cmp">
-                        <thead><tr>${(t.cols || []).map((c) => `<th>${rich(c)}</th>`).join('')}</tr></thead>
-                        <tbody>${(t.rows || []).map((r) => `<tr>${(r || []).map((c) => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+                        <thead><tr>${(t.cols || []).map((c) => `<th dir="auto">${rich(c)}</th>`).join('')}</tr></thead>
+                        <tbody>${(t.rows || []).map((r) => `<tr>${(r || []).map((c) => `<td dir="auto">${rich(c)}</td>`).join('')}</tr>`).join('')}</tbody>
                     </table>
                 </div>`).join('');
         } else if (tables && !tables.length) {
@@ -1213,7 +1213,7 @@ function viewLecture(lec) {
             body = `
             <div class="flashcard">
                 <div class="counter"><span>${i + 1} من ${cards.length}</span><span>${state.ui.flipped ? 'الإجابة' : 'سؤال'}</span></div>
-                <div class="${state.ui.flipped ? 'a' : 'q'}">${rich(state.ui.flipped ? c.a : c.q)}</div>
+                <div class="${state.ui.flipped ? 'a' : 'q'}" dir="auto">${rich(state.ui.flipped ? c.a : c.q)}</div>
                 <button class="flip" data-action="flip">${state.ui.flipped ? 'ارجع للسؤال' : 'اقلب الكارت وشوف الإجابة'}</button>
             </div>
             <div class="row">
@@ -1228,7 +1228,7 @@ function viewLecture(lec) {
             const picked = state.ui.answers[qi];
             const answered = picked !== undefined;
             return `<div class="card">
-                <div class="bold" style="font-size:14px;line-height:1.8;margin-bottom:10px">${qi + 1}. ${rich(q.q)}</div>
+                <div class="bold" dir="auto" style="font-size:14px;line-height:1.8;margin-bottom:10px">${qi + 1}. ${rich(q.q)}</div>
                 <div class="col" style="gap:8px">
                     ${(q.options || []).map((opt, oi) => {
                         let cls = 'option';
@@ -1242,7 +1242,7 @@ function viewLecture(lec) {
                         </button>`;
                     }).join('')}
                 </div>
-                ${answered ? `<div class="why" style="margin-top:10px">${rich(q.why || '')}</div>` : ''}
+                ${answered ? `<div class="why" dir="auto" style="margin-top:10px">${rich(q.why || '')}</div>` : ''}
             </div>`;
         }).join('');
 

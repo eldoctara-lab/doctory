@@ -1,7 +1,7 @@
 /* دكتوري — service worker
    بيخلي التطبيق يفتح من غير نت، وبيحدّث نفسه لما تنزل نسخة جديدة. */
 
-const VERSION = 'doctory-v0.16.18';
+const VERSION = 'doctory-v0.16.19';
 const SHELL = [
     './',
     './index.html',
