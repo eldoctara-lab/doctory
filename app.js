@@ -6,8 +6,9 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.8.0';
+const APP_VERSION = '0.9.0';
 const LS_SETTINGS = 'doctory.settings.v1';
+const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
 const IDB_STORE = 'audio';
@@ -79,6 +80,7 @@ const state = {
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
+    plan: { examDate: '', done: {} },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
 
@@ -91,6 +93,47 @@ function loadSettings() {
 
 function saveSettings() {
     try { localStorage.setItem(LS_SETTINGS, JSON.stringify(state.settings)); } catch (e) { toast('مش قادر أحفظ الإعدادات على الجهاز'); }
+}
+
+function loadPlan() {
+    try {
+        const raw = localStorage.getItem(LS_PLAN);
+        const p = raw ? JSON.parse(raw) : null;
+        if (p && typeof p === 'object') state.plan = { examDate: p.examDate || '', done: p.done || {} };
+    } catch (e) { /* ignore */ }
+}
+
+function savePlan() {
+    try { localStorage.setItem(LS_PLAN, JSON.stringify(state.plan)); } catch (e) { /* ignore */ }
+}
+
+function planTasks() {
+    const out = [];
+    state.lectures.filter((l) => l.status === 'ready').forEach((l) => {
+        const d = l.data || {};
+        (d.key_points || []).forEach((p, i) => out.push({
+            key: l.id + ':p' + i,
+            lecture: l.title,
+            kind: 'نقطة',
+            text: (p.term || '') + ' — ' + (p.explanation || ''),
+        }));
+        (d.flashcards || []).forEach((c, i) => out.push({
+            key: l.id + ':c' + i,
+            lecture: l.title,
+            kind: 'كارت',
+            text: (c.q || '') + ' ← ' + (c.a || ''),
+        }));
+    });
+    return out;
+}
+
+function planDaysLeft() {
+    if (!state.plan.examDate) return null;
+    const t = new Date();
+    t.setHours(0, 0, 0, 0);
+    const ex = new Date(state.plan.examDate + 'T00:00:00');
+    if (isNaN(ex.getTime())) return null;
+    return Math.round((ex - t) / 86400000);
 }
 
 function loadLectures() {
@@ -616,6 +659,14 @@ function viewHome() {
             <button class="btn small" data-action="watch-ad" style="margin-top:10px">اتفرج على إعلان وخد محاضرة زيادة</button>` : ''}
         </div>
 
+        <button class="card row" data-action="nav" data-to="plan" style="width:100%;cursor:pointer;text-align:right">
+            <span class="col">
+                <span class="bold" style="font-size:13.5px">خطة المذاكرة</span>
+                <span class="small muted">${planDaysLeft() === null ? 'اكتب تاريخ الامتحان ونعمل لك خطة يومية' : (planDaysLeft() < 0 ? 'التاريخ فات، غيّره' : 'فاضل ' + planDaysLeft() + ' يوم على الامتحان')}</span>
+            </span>
+            <span class="btn small ghost">افتح</span>
+        </button>
+
         <div class="row" style="margin-top:6px">
             <span class="bold" style="font-size:13.5px">آخر محاضراتك</span>
             <span class="small muted">${state.lectures.length} محاضرة</span>
@@ -862,6 +913,47 @@ function viewLibrary() {
     ${bottomNav('library')}`;
 }
 
+function viewPlan() {
+    const left = planDaysLeft();
+    const all = planTasks();
+    const pending = all.filter((t) => !state.plan.done[t.key]);
+    const days = left === null ? null : Math.max(1, left);
+    const per = days ? Math.max(1, Math.ceil(pending.length / days)) : 0;
+    const todayTasks = days ? pending.slice(0, per) : [];
+    const tomorrowCount = days ? Math.max(0, Math.min(per, pending.length - todayTasks.length)) : 0;
+
+    const todayList = todayTasks.map((t) => `
+        <button class="card row" data-action="plan-done" data-key="${t.key}" style="width:100%;text-align:right;margin-bottom:8px">
+            <span class="col" style="gap:2px">
+                <span class="small muted">${t.kind} · ${rich(t.lecture)}</span>
+                <span style="font-size:13.5px;line-height:1.8">${rich(t.text)}</span>
+            </span>
+            <span class="btn small ghost">خلّصت</span>
+        </button>`).join('');
+
+    const doneCount = all.length - pending.length;
+    return `${topbar('خطة المذاكرة', 'home')}
+    <div class="screen">
+        <h1 class="title">خطة لحد الامتحان</h1>
+        <p class="sub">اكتب تاريخ الامتحان، والخطة بتتوزّع على الأيام الباقية لوحدها. لو فات يوم، اللي مخلصتوش بيتنقل على النهارده.</p>
+
+        <div class="card sand">
+            <div class="col" style="gap:8px">
+                <span class="bold" style="font-size:13.5px">تاريخ الامتحان</span>
+                <input id="examdate" type="date" value="${esc(state.plan.examDate)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                ${left === null ? '<span class="small muted">لسه محددتش التاريخ.</span>' : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
+            </div>
+        </div>
+
+        ${days && todayTasks.length ? `
+            <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مهام النهارده</span><span class="small muted">${todayTasks.length} مهمة</span></div>
+            ${todayList}
+            <div class="card"><span class="small muted">بكرة: ${tomorrowCount} مهمة${left !== null && left <= 1 ? ' (الامتحان قرب، راجع الكروت بس)' : ''}</span></div>
+        ` : (days && !pending.length ? '<div class="empty">كل المهام خلصت. راجع الكروت قبل الامتحان.</div>' : (days ? '<div class="empty">لسه مفيش محاضرات جاهزة تعمل عليها خطة.</div>' : ''))}
+    </div>
+    ${bottomNav('home')}`;
+}
+
 function viewSearch() {
     const q = (state.ui.search || '').trim();
     const low = (t) => String(t).toLowerCase();
@@ -973,6 +1065,7 @@ function render() {
     else if (r.name === 'settings') html = viewSettings();
     else if (r.name === 'search') html = viewSearch();
     else if (r.name === 'library') html = viewLibrary();
+    else if (r.name === 'plan') html = viewPlan();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -1009,6 +1102,10 @@ document.addEventListener('click', async (e) => {
         state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
         state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
         location.hash = '#/lecture/' + id;
+        render();
+    } else if (a === 'plan-done') {
+        state.plan.done[btn.dataset.key] = true;
+        savePlan();
         render();
     } else if (a === 'open-at') {
         const id = btn.dataset.id;
@@ -1106,6 +1203,7 @@ document.addEventListener('click', async (e) => {
         state.settings = { faculty: '', year: '', autoDeleteAudio: false };
         state.lectures = [];
         loadLectures();
+    loadPlan();
         saveLectures();
         state.route = { name: 'home', id: null, tab: 'summary' };
         render();
@@ -1136,6 +1234,10 @@ document.addEventListener('change', async (e) => {
         processFile(t.files[0]);
     } else if (t.dataset && t.dataset.action === 'pick-pdf' && t.files && t.files[0]) {
         processPdf(t.files[0]);
+    } else if (t.id === 'examdate') {
+        state.plan.examDate = t.value;
+        savePlan();
+        render();
     } else if (t.id === 'autodel') {
         state.settings.autoDeleteAudio = !!t.checked;
         saveSettings();
@@ -1186,6 +1288,7 @@ function routeFromHash() {
     if (parts[0] === 'settings') return { name: 'settings', id: null, tab: 'summary' };
     if (parts[0] === 'search') return { name: 'search', id: null, tab: 'summary' };
     if (parts[0] === 'library') return { name: 'library', id: null, tab: 'summary' };
+    if (parts[0] === 'plan') return { name: 'plan', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
