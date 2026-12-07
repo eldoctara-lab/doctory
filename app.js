@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.22.1';
+const APP_VERSION = '0.23.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1183,6 +1183,14 @@ function summaryBlocks(d) {
     return String((d && d.summary) || '').split(/(?<=[.!?])\s+/).map((t) => t.trim()).filter(Boolean).map((en) => ({ en, ar: '' }));
 }
 
+function summaryIsStale(d) {
+    const bs = Array.isArray(d && d.summary_blocks) ? d.summary_blocks : [];
+    const pts = Array.isArray(d && d.key_points) ? d.key_points : [];
+    if (!bs.length) return true;
+    if (bs.some((b) => !String((b && b.ar) || '').trim())) return true;
+    return pts.some((p) => !String((p && p.ar) || '').trim());
+}
+
 function paperBlocksHtml(blocks) {
     return blocks.map((b, i) => `<div class="blk">
         <div class="blk-h"><span class="blk-n">${i + 1}</span><span class="blk-en" dir="auto">${rich(b.en)}</span></div>
@@ -1437,7 +1445,16 @@ function viewLecture(lec) {
             </div>
         </div>`;
     } else if (tab === 'summary') {
-        body = `<div class="paper" id="paper">
+        const stale = summaryIsStale(d);
+        const busyRefresh = state.ui.refreshing === lec.id;
+        const refreshCard = stale ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-bottom:10px">
+            <div class="col" style="gap:8px">
+                <span class="bold" style="font-size:13.5px">الملخص ده قديم</span>
+                <span class="small muted">الملخصات القديمة مالهاش سطر عربي تحت كل سطر إنجليزي. تحديثه بيستخدم نفس التفريغ المحفوظ، مش بيرفع الصوت تاني.</span>
+                <button class="btn small" data-action="refresh-summary" data-id="${lec.id}" ${busyRefresh ? 'disabled' : ''}>${busyRefresh ? 'بيحدّث…' : 'حدّث الملخص'}</button>
+            </div>
+        </div>` : '';
+        body = `${refreshCard}<div class="paper" id="paper">
             ${paperHead(lec, '')}
             <div class="paper-sec"><div class="paper-sec-h">الملخص</div>${paperBlocksHtml(summaryBlocks(d))}</div>
         </div>
@@ -2597,6 +2614,30 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
     ctx2d.fillText('Doctory', M, H - Math.round(H * 0.05));
 }
 
+async function refreshLectureSummary(id) {
+    const lec = state.lectures.find((l) => l.id === id);
+    if (!lec || state.ui.refreshing) return;
+    const d = lec.data || {};
+    const txt = String(d.transcript || lec.rawText || '').trim();
+    if (txt.length < 60) { toast('تفريغ المحاضرة مش موجود، مش قادر أحدّث الملخص.'); return; }
+    state.ui.refreshing = id;
+    render();
+    try {
+        const out = await analyzeText(txt.slice(0, 90000));
+        const nd = lec.data || {};
+        if (out.summary) nd.summary = out.summary;
+        if (Array.isArray(out.summary_blocks) && out.summary_blocks.length) nd.summary_blocks = out.summary_blocks;
+        if (Array.isArray(out.key_points) && out.key_points.length) nd.key_points = out.key_points;
+        lec.data = nd;
+        saveLectures();
+        toast('الملخص اتحدّث، والنقط بقت بالعربي كمان.');
+    } catch (e) {
+        toast((e && e.message) || 'مش قادر أحدّث الملخص دلوقتي. جرّب تاني.');
+    }
+    state.ui.refreshing = '';
+    render();
+}
+
 async function makeLectureVideo(lec) {
     const d = lec.data || {};
     const slides = [];
@@ -3017,6 +3058,8 @@ document.addEventListener('click', async (e) => {
         if (quiz.i + 1 >= qs.length) quiz.done = true;
         else { quiz.i += 1; quiz.picked = null; }
         render();
+    } else if (a === 'refresh-summary') {
+        refreshLectureSummary(btn.dataset.id);
     } else if (a === 'video') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (lec) makeLectureVideo(lec);
