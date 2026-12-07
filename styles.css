@@ -249,3 +249,32 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 .paper-pt-t { font-size:14px; font-weight:800; color:#12211F; line-height:1.7; text-align:left; }
 .paper-pt-e { font-size:13px; line-height:1.85; color:#3D4E4A; margin-top:2px; text-align:left; }
 .paper-pt-a { font-size:12.5px; line-height:1.95; color:#5A6B67; margin-top:3px; text-align:right; }
+
+/* ---------- نظام التصميم: خطوط + وثيقة ---------- */
+:root {
+  --font-ar: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-en: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --ink: #111A18;
+  --ink2: #56645F;
+  --line2: #E4E1D8;
+  --brand: #0E7C6B;
+}
+body, button, input, textarea, select { font-family: var(--font-ar); }
+.blk-en, .paper-pt-t, .paper-pt-e, .term, .exp, .opt, .option { font-family: var(--font-en); }
+
+/* الملخص كوثيقة: صفحة بيضاء، هوامش واسعة، أقسام مرقّمة بخط فاصل رفيع */
+.paper { background:#fff; border:0; border-radius:0; box-shadow:none; padding:8px 4px 4px; }
+.paper-title { text-align:right; font-weight:700; font-size:22px; line-height:1.6; color:var(--ink); letter-spacing:0; }
+.paper-meta { text-align:right; font-size:12px; color:var(--ink2); margin-top:6px; }
+.paper-rule { height:1px; background:var(--line2); margin:16px 0 24px; border-radius:0; }
+.paper-sec { margin-bottom:32px; }
+.paper-sec-h { font-size:11px; font-weight:600; color:var(--ink2); letter-spacing:1.2px; margin-bottom:16px; padding-bottom:8px; border-bottom:1px solid var(--line2); }
+.blk { display:block; margin-bottom:24px; padding-right:0; }
+.blk-n { display:inline-block; width:auto; height:auto; background:none; border-radius:0; color:var(--ink2); font-family:var(--font-en); font-size:12px; font-weight:600; margin:0 0 6px; letter-spacing:.5px; }
+.blk-n::after { content: ''; }
+.blk-en { display:block; font-size:15.5px; line-height:1.75; color:var(--ink); text-align:left; font-weight:500; }
+.blk-ar { display:block; font-size:13.5px; line-height:2; color:var(--ink2); margin-top:6px; text-align:right; }
+.paper-pt { margin-bottom:24px; }
+.paper-pt-t { font-size:15px; font-weight:600; color:var(--ink); line-height:1.7; text-align:left; }
+.paper-pt-e { font-size:14px; line-height:1.8; color:#3D4E4A; margin-top:4px; text-align:left; }
+.paper-pt-a { font-size:13.5px; line-height:2; color:var(--ink2); margin-top:4px; text-align:right; }

@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.19.2';
+const APP_VERSION = '0.20.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1264,13 +1264,14 @@ function paperToJpegs(lec) {
     const isAr = (t) => (String(t).match(/[\u0600-\u06FF]/g) || []).length > (String(t).match(/[A-Za-z]/g) || []).length;
     const newPage = () => { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); y = M; };
     const need = (h) => { if (y + h > H - M) { pages.push(jpegFromCanvas(cv)); newPage(); } };
-    const wrap = (text, font, color, lh, ar) => {
+    const wrap = (text, font, color, lh, ar, x0, width) => {
         ctx.font = font;
         ctx.fillStyle = color;
         ctx.direction = ar ? 'rtl' : 'ltr';
         ctx.textAlign = ar ? 'right' : 'left';
-        const x = ar ? W - M : M;
-        const maxW = W - M * 2;
+        const left = x0 == null ? M : x0;
+        const x = ar ? W - M : left;
+        const maxW = width == null ? W - M * 2 : width;
         const words = String(text || '').split(/\s+/).filter(Boolean);
         let line = '';
         words.forEach((w) => {
@@ -1316,8 +1317,8 @@ function paperToJpegs(lec) {
         ctx.textAlign = 'left';
         ctx.direction = 'ltr';
         ctx.fillText(String(i + 1) + '.', M, y);
-        wrap(b.en, '26px Cairo, system-ui, sans-serif', '#12211F', 40, false);
-        if (b.ar) wrap(b.ar, '24px Cairo, system-ui, sans-serif', '#5A6B67', 38, true);
+        wrap(b.en, '26px Cairo, system-ui, sans-serif', '#12211F', 40, false, M + 46, W - M * 2 - 46);
+        if (b.ar) wrap(b.ar, '24px Cairo, system-ui, sans-serif', '#5A6B67', 38, true, M + 46, W - M * 2 - 46);
         y += 18;
     });
     // أهم النقاط
@@ -1336,9 +1337,9 @@ function paperToJpegs(lec) {
         ctx.textAlign = 'left';
         ctx.direction = 'ltr';
         ctx.fillText(String(i + 1) + '.', M, y);
-        wrap(pt.term || '', 'bold 24px Cairo, system-ui, sans-serif', '#12211F', 38, false);
-        wrap(pt.explanation || '', '22px Cairo, system-ui, sans-serif', '#3D4E4A', 36, false);
-        if (pt.ar) wrap(pt.ar, '22px Cairo, system-ui, sans-serif', '#5A6B67', 36, true);
+        wrap(pt.term || '', 'bold 24px Cairo, system-ui, sans-serif', '#12211F', 38, false, M + 46, W - M * 2 - 46);
+        wrap(pt.explanation || '', '22px Cairo, system-ui, sans-serif', '#3D4E4A', 36, false, M + 46, W - M * 2 - 46);
+        if (pt.ar) wrap(pt.ar, '22px Cairo, system-ui, sans-serif', '#5A6B67', 36, true, M + 46, W - M * 2 - 46);
         y += 14;
     });
     // رقم الصفحة على كل صفحة
