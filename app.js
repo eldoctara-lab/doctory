@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.3';
+const APP_VERSION = '0.23.4';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2678,6 +2678,8 @@ async function makeLectureVideo(lec) {
         const canvas = document.createElement('canvas');
         canvas.width = W;
         canvas.height = H;
+        canvas.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
+        document.body.appendChild(canvas);
         const ctx2d = canvas.getContext('2d');
         const stream = canvas.captureStream(25);
         const ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -2716,6 +2718,7 @@ async function makeLectureVideo(lec) {
         }
         rec.stop();
         cancelAnimationFrame(raf);
+        try { canvas.remove(); } catch (e) { /* ignore */ }
         await stopped;
         try { await ac.close(); } catch (e) { /* ignore */ }
         const blob = new Blob(chunks, { type: (mime || 'video/webm').split(';')[0] });
