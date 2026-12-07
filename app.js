@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.10.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -34,7 +34,7 @@ function rich(text) {
     let m;
     LATIN_RUN.lastIndex = 0;
     while ((m = LATIN_RUN.exec(s)) !== null) {
-        out += esc(s.slice(last, m.index)) + '<bdi>' + esc(m[0]) + '</bdi>';
+        out += esc(s.slice(last, m.index)) + '<span class="term-tap" role="button" tabindex="0" data-action="term" data-term="' + esc(m[0]) + '"><bdi>' + esc(m[0]) + '</bdi></span>';
         last = m.index + m[0].length;
     }
     out += esc(s.slice(last));
@@ -81,6 +81,7 @@ const state = {
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
     plan: { examDate: '', done: {} },
+    term: null,
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
 
@@ -1070,6 +1071,18 @@ function render() {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
     } else html = viewHome();
+    if (state.ui.term) {
+        const t = state.ui.term;
+        html += `<div style="position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;z-index:60" data-action="term-close">
+            <div style="background:#fff;width:100%;border-radius:20px 20px 0 0;padding:18px 16px 26px;max-height:70vh;overflow:auto" data-stop="1">
+                <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+                    <span class="bold" style="font-size:15px">${esc(t.term)}</span>
+                    <button class="ghost-btn" data-action="term-close">اقفل</button>
+                </div>
+                <div style="font-size:14.5px;line-height:1.9">${t.loading ? 'بيدوّر على المعنى…' : rich(t.meaning)}</div>
+            </div>
+        </div>`;
+    }
     $app.innerHTML = html;
 
     if (state.rec) {
@@ -1102,6 +1115,26 @@ document.addEventListener('click', async (e) => {
         state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
         state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
         location.hash = '#/lecture/' + id;
+        render();
+    } else if (a === 'term') {
+        e.stopPropagation();
+        const term = btn.dataset.term || '';
+        const lec = state.lectures.find((l) => l.id === state.route.id);
+        const d = (lec && lec.data) || {};
+        const context = [d.summary, (d.key_points || []).map((k) => (k.term || '') + ': ' + (k.explanation || '')).join(' | ')]
+            .filter(Boolean).join('\n').slice(0, 1800);
+        state.ui.term = { term, meaning: '', loading: true };
+        render();
+        try {
+            const out = await callApi('/term', { term, context });
+            state.ui.term = { term, meaning: out.meaning || '', loading: false };
+        } catch (err) {
+            state.ui.term = { term, meaning: (err && err.message) || 'مش قادر أجيب المعنى دلوقتي.', loading: false };
+        }
+        render();
+    } else if (a === 'term-close') {
+        if (e.target.closest('[data-stop]') && e.target !== btn) return;
+        state.ui.term = null;
         render();
     } else if (a === 'plan-done') {
         state.plan.done[btn.dataset.key] = true;
