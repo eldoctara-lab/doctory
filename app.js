@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.14.3';
+const APP_VERSION = '0.14.4';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -721,6 +721,28 @@ function viewRecord() {
     </div>`;
 }
 
+function wrapText(t, per, maxLines) {
+    const words = String(t || '').split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    words.forEach((w) => {
+        if ((cur + ' ' + w).trim().length > per) {
+            if (cur) lines.push(cur);
+            cur = w;
+        } else {
+            cur = (cur + ' ' + w).trim();
+        }
+    });
+    if (cur) lines.push(cur);
+    return lines.slice(0, maxLines || 4);
+}
+
+function svgLines(lines, x, y, lh, size, weight, fill) {
+    return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Cairo, sans-serif" font-size="${size}" font-weight="${weight}" fill="${fill}">`
+        + lines.map((ln, i) => `<tspan x="${x}" dy="${i === 0 ? 0 : lh}">${esc(ln)}</tspan>`).join('')
+        + '</text>';
+}
+
 function saveMindMap() {
     const svg = document.getElementById('mindmap');
     if (!svg) { toast('مفيش خريطة أتصورها.'); return; }
@@ -888,15 +910,16 @@ function viewLecture(lec) {
             const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#9CC9BF" stroke-width="3" />`).join('');
             const leafEdges = '';
             const nodes = branches.map((b) => `<circle cx="${b.bx}" cy="${b.by}" r="92" fill="#F4EFE3" stroke="#D9CBB2" stroke-width="2" />
-                <foreignObject x="${b.bx - 84}" y="${b.by - 46}" width="168" height="92"><div xmlns="http://www.w3.org/1999/xhtml" style="font:14px Cairo,sans-serif;color:#1F2A28;text-align:center;line-height:1.35"><b>${esc(b.term)}</b><br/>${esc(b.sub)}</div></foreignObject>`).join('');
+                ${svgLines(wrapText(b.term, 16, 2), b.bx, b.by - 26, 20, 17, 700, '#1F2A28')}
+                ${svgLines(wrapText(b.sub, 18, 3), b.bx, b.by + 20, 18, 14, 400, '#4A5A57')}`).join('');
             const sc = state.ui.mapScale || 1;
-            body = `<div class="card" style="padding:8px;overflow:hidden">
-                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;touch-action:pan-y">
+            body = `<div class="card" style="padding:8px;overflow:auto;max-height:62vh;-webkit-overflow-scrolling:touch">
+                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:${Math.round(W * (state.ui.mapScale || 1) * 0.55)}px;max-width:none;height:auto">
                     <rect width="${W}" height="${H}" fill="#FFFFFF" />
                     <g transform="translate(${cx} ${cy}) scale(${sc}) translate(${-cx} ${-cy})">
                         ${edges}${leafEdges}
                         <circle cx="${cx}" cy="${cy}" r="92" fill="#0E7C6B" />
-                        <foreignObject x="${cx - 84}" y="${cy - 44}" width="168" height="88"><div xmlns="http://www.w3.org/1999/xhtml" style="font:16px Cairo,sans-serif;font-weight:700;color:#fff;text-align:center;line-height:1.3">${esc(lec.title || 'المحاضرة')}</div></foreignObject>
+                        ${svgLines(wrapText(lec.title || 'المحاضرة', 14, 3), cx, cy - 10, 22, 19, 700, '#fff')}
                         ${nodes}
                     </g>
                 </svg>
