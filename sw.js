@@ -1,14 +1,16 @@
 /* دكتوري — service worker
    بيخلي التطبيق يفتح من غير نت، وبيحدّث نفسه لما تنزل نسخة جديدة. */
 
-const VERSION = 'doctory-v0.2.1';
+const VERSION = 'doctory-v0.3.0';
 const SHELL = [
     './',
     './index.html',
     './styles.css',
     './app.js',
     './manifest.webmanifest',
-      ];
+    './icon-192.png',
+    './icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
@@ -37,7 +39,7 @@ self.addEventListener('fetch', (event) => {
     if (req.method !== 'GET') return;
     const url = new URL(req.url);
 
-    // نداءات Gemini لازم تروح للنت على طول.
+    // نداءات السيرفر بتاعنا لازم تروح للنت على طول.
     if (url.origin !== self.location.origin) return;
 
     // صفحات: الأحدث الأول، ولو مفيش نت نرجع المخزّن.
