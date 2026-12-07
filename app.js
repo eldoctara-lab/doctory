@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.13.1';
+const APP_VERSION = '0.13.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1268,11 +1268,11 @@ function viewExam() {
     const r = ex.result;
     const repeated = r && r.repeated && r.repeated.length ? `<div class="card">
         <span class="bold" style="font-size:14px">الأسئلة المتكررة</span>
-        <ol class="sheet-list">${r.repeated.map((it) => `<li>${rich(it.q || '')}${it.times > 1 ? ` <span class="pill amber">اتكرر ${it.times} مرة</span>` : ''}</li>`).join('')}</ol>
+        <ol class="sheet-list">${r.repeated.filter((it) => (it.q || '').trim()).map((it) => `<li>${rich(it.q || '')}${it.times > 1 ? ` <span class="pill amber">اتكرر ${it.times} مرة</span>` : ''}</li>`).join('')}</ol>
     </div>` : '';
     const topics = r && r.topics && r.topics.length ? `<div class="card">
         <span class="bold" style="font-size:14px">المواضيع اللي بتيجي كل سنة</span>
-        <ul class="sheet-list">${r.topics.map((t) => `<li><bdi>${rich(t.topic || '')}</bdi> — ${rich(t.why || '')}</li>`).join('')}</ul>
+        <ul class="sheet-list">${r.topics.filter((t) => (t.topic || '').trim()).map((t) => `<li><bdi>${rich(t.topic || '')}</bdi>${(t.why || '').trim() ? ' — ' + rich(t.why) : ''}</li>`).join('')}</ul>
     </div>` : '';
     const mock = r && r.mock && r.mock.length ? `<div class="card">
         <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
