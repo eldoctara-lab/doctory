@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -79,7 +79,7 @@ const state = {
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
 
 function loadSettings() {
@@ -595,6 +595,10 @@ function viewLecture(lec) {
         </div>`;
     } else if (tab === 'summary') {
         body = `<div class="card sand summary">${rich(d.summary || '')}</div>
+            <div class="row" style="gap:8px;margin-top:10px">
+                <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
+                <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
+            </div>
             <div class="card row">
                 <span class="col"><span class="bold" style="font-size:13px">من المحاضرة دي</span><span class="small muted">جاهزة للمذاكرة</span></span>
                 <span class="row" style="gap:8px">
@@ -630,7 +634,8 @@ function viewLecture(lec) {
         }
     } else if (tab === 'questions') {
         const qs = d.questions || [];
-        body = qs.map((q, qi) => {
+        const quiz = state.ui.quiz;
+        const review = qs.map((q, qi) => {
             const picked = state.ui.answers[qi];
             const answered = picked !== undefined;
             return `<div class="card">
@@ -650,7 +655,58 @@ function viewLecture(lec) {
                 </div>
                 ${answered ? `<div class="why" style="margin-top:10px">${rich(q.why || '')}</div>` : ''}
             </div>`;
-        }).join('') || '<div class="empty">مفيش أسئلة في المحاضرة دي.</div>';
+        }).join('');
+
+        if (!qs.length) {
+            body = '<div class="empty">مفيش أسئلة في المحاضرة دي.</div>';
+        } else if (!quiz.on) {
+            body = `<div class="card sand">
+                <div class="col" style="gap:10px">
+                    <span class="bold" style="font-size:15px">امتحنّي</span>
+                    <span class="small muted">${qs.length} سؤال على المحاضرة، سؤال ورا سؤال، وتصحيح على طول.</span>
+                    <button class="btn" data-action="quiz-start">ابدأ الامتحان</button>
+                </div>
+            </div>
+            <div class="row" style="margin-top:16px"><span class="bold" style="font-size:13.5px">راجع كل الأسئلة</span></div>
+            ${review}`;
+        } else if (quiz.done) {
+            const pct = Math.round((quiz.score / qs.length) * 100);
+            const msg = pct >= 80 ? 'تمام كده، المحاضرة دي معاك.' : (pct >= 50 ? 'نص ونص، راجع النقط اللي غلطت فيها.' : 'ارجع للملخص وأهم النقاط تاني قبل ما تذاكر.');
+            body = `<div class="card sand">
+                <div class="col" style="gap:8px;align-items:center;text-align:center">
+                    <span class="small muted">نتيجتك</span>
+                    <span class="title" style="margin:0">${quiz.score} من ${qs.length}</span>
+                    <span class="small muted">${pct}% — ${msg}</span>
+                    <button class="btn" data-action="quiz-again" style="margin-top:6px">امتحنّي تاني</button>
+                </div>
+            </div>`;
+        } else {
+            const q = qs[quiz.i] || {};
+            const picked = quiz.picked;
+            const answered = picked !== null;
+            body = `<div class="card">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                    <span class="small muted">سؤال ${quiz.i + 1} من ${qs.length}</span>
+                    <span class="pill">${quiz.score} صح</span>
+                </div>
+                <div class="bold" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich(q.q)}</div>
+                <div class="col" style="gap:8px">
+                    ${(q.options || []).map((opt, oi) => {
+                        let cls = 'option';
+                        if (answered) {
+                            if (oi === q.answer_index) cls += ' right';
+                            else if (oi === picked) cls += ' wrong';
+                        }
+                        return `<button class="${cls}" data-action="quiz-pick" data-o="${oi}">
+                            <span class="letter">${['أ', 'ب', 'ج', 'د'][oi] || oi + 1}</span>
+                            <span>${rich(opt)}</span>
+                        </button>`;
+                    }).join('')}
+                </div>
+                ${answered ? `<div class="why" style="margin-top:10px">${rich(q.why || '')}</div>
+                <button class="btn" data-action="quiz-next" style="margin-top:12px">${quiz.i + 1 === qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده'}</button>` : ''}
+            </div>`;
+        }
     } else {
         body = `<div class="card transcript">${rich(d.transcript || '')}</div>`;
     }
@@ -726,6 +782,29 @@ function viewSettings() {
 
 /* ---------------- render ---------------- */
 
+function currentLectureQuestions() {
+    const lec = state.lectures.find((l) => l.id === state.route.id);
+    return (lec && lec.data && lec.data.questions) || [];
+}
+
+function speakSummary(lec) {
+    const d = (lec && lec.data) || {};
+    const text = [d.title, d.summary].filter(Boolean).join('. ').replace(/\s+/g, ' ').trim();
+    if (!text) { toast('مفيش ملخص يتسمع.'); return; }
+    if (!('speechSynthesis' in window)) { toast('جهازك مش بيدعم القراءة الصوتية.'); return; }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices() || [];
+    const ar = voices.find((v) => (v.lang || '').toLowerCase().indexOf('ar') === 0);
+    if (ar) u.voice = ar;
+    u.lang = ar ? ar.lang : 'ar-EG';
+    u.rate = 0.95;
+    u.onend = () => toast('خلص الملخص');
+    u.onerror = () => toast('القراءة الصوتية مش متاحة على الجهاز ده.');
+    window.speechSynthesis.speak(u);
+    toast('بيقرأ الملخص…');
+}
+
 function render() {
     const r = state.route;
     let html = '';
@@ -765,6 +844,7 @@ document.addEventListener('click', async (e) => {
         const id = btn.dataset.id;
         state.route = { name: 'lecture', id, tab: 'summary' };
         state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
+        state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
         location.hash = '#/lecture/' + id;
         render();
     } else if (a === 'tab') {
@@ -778,6 +858,29 @@ document.addEventListener('click', async (e) => {
         state.ui.cardIndex += (a === 'card-next' ? 1 : -1);
         state.ui.flipped = false;
         render();
+    } else if (a === 'quiz-start' || a === 'quiz-again') {
+        state.ui.quiz = { on: true, i: 0, score: 0, picked: null, done: false };
+        render();
+    } else if (a === 'quiz-pick') {
+        const quiz = state.ui.quiz;
+        if (quiz.picked !== null) return;
+        const q = currentLectureQuestions()[quiz.i] || {};
+        const o = Number(btn.dataset.o);
+        quiz.picked = o;
+        if (o === q.answer_index) quiz.score += 1;
+        render();
+    } else if (a === 'quiz-next') {
+        const qs = currentLectureQuestions();
+        const quiz = state.ui.quiz;
+        if (quiz.i + 1 >= qs.length) quiz.done = true;
+        else { quiz.i += 1; quiz.picked = null; }
+        render();
+    } else if (a === 'speak') {
+        const lec = state.lectures.find((l) => l.id === state.route.id);
+        speakSummary(lec);
+    } else if (a === 'speak-stop') {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        toast('اتقفل');
     } else if (a === 'answer') {
         const qi = Number(btn.dataset.q);
         if (state.ui.answers[qi] !== undefined) return;
