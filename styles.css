@@ -193,3 +193,14 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 /* المصطلح الإنجليزي: يدوس عليه يشوف معناه */
 .term-tap { border-bottom: 1px dotted rgba(14, 124, 107, .55); cursor: pointer; }
 .term-tap:active { background: rgba(14, 124, 107, .08); }
+
+.sheet-sec { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.sheet-list { margin: 6px 18px 0 0; padding: 0; font-size: 13px; line-height: 1.85; }
+.sheet-list li { margin-bottom: 6px; }
+@media print {
+  .topbar, .tabs, .bottom-nav, .btn, .toast, .pill { display: none !important; }
+  body { background: #fff; }
+  .screen { padding: 0 !important; }
+  .card { border: 1px solid #ddd !important; box-shadow: none !important; break-inside: avoid; }
+  .sheet-list { font-size: 12px; }
+}

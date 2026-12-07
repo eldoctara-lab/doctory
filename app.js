@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.12.3';
+const APP_VERSION = '0.13.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -92,7 +92,7 @@ const state = {
     term: null,
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
 };
 
 function loadSettings() {
@@ -705,6 +705,48 @@ function viewRecord() {
     </div>`;
 }
 
+async function startOralRec() {
+    const o = state.ui.oral;
+    if (o.rec) return;
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = pickMime();
+        const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        o.chunks = [];
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) o.chunks.push(ev.data); };
+        rec.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            const blob = new Blob(o.chunks, { type: rec.mimeType || 'audio/webm' });
+            o.rec = null;
+            gradeOral(blob);
+        };
+        rec.start();
+        o.rec = rec;
+        render();
+    } catch (e) {
+        toast('مش قادر أوصل للمايك. اسمح للتطبيق بالميكروفون.');
+    }
+}
+
+async function gradeOral(blob) {
+    const o = state.ui.oral;
+    const qs = currentLectureQuestions();
+    const q = qs[o.i] || {};
+    o.busy = true;
+    o.result = null;
+    render();
+    try {
+        const expected = (q.options || [])[q.answer_index] || '';
+        const qsStr = '?q=' + encodeURIComponent(q.q || '') + '&expected=' + encodeURIComponent(expected) + '&why=' + encodeURIComponent(q.why || '');
+        const out = await callApi('/answer' + qsStr, blob, blob.type || 'audio/webm');
+        o.result = { transcript: out.transcript || '', verdict: out.verdict || 'ناقص', feedback: out.feedback || '' };
+    } catch (err) {
+        o.result = { transcript: '', verdict: 'مش واضح', feedback: (err && err.message) || 'مش قادر أصحح دلوقتي. جرّب تاني.' };
+    }
+    o.busy = false;
+    render();
+}
+
 function viewLecture(lec) {
     const tab = state.route.tab || 'summary';
     const d = lec.data || {};
@@ -714,6 +756,7 @@ function viewLecture(lec) {
         ['cards', 'كروت'],
         ['questions', 'أسئلة'],
         ['ask', 'اسأل المحاضرة'],
+        ['sheet', 'ورقة واحدة'],
         ['transcript', 'النص'],
     ];
 
@@ -744,8 +787,10 @@ function viewLecture(lec) {
                 <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
             </div>
-            <button class="btn" data-action="share-lecture" data-id="${lec.id}" style="width:100%;margin-top:12px">شارك في المكتبة</button>
-            <p class="hint" style="margin:6px 2px 0">هتبان لطلبة ${esc(state.settings.faculty || 'كليتك')} — الفرقة ${esc(state.settings.year || 'فرقتك')}، ومعاها ملخصها وكروتها وأسئلتها.</p>
+            ${lec.shareId
+                ? `<button class="btn ghost" data-action="share-remove" data-id="${lec.id}" style="width:100%;margin-top:12px">متشاركة مع كليتك · الغِ المشاركة</button>`
+                : `<button class="btn" data-action="share-lecture" data-id="${lec.id}" style="width:100%;margin-top:12px">شارك في المكتبة</button>
+            <p class="hint" style="margin:6px 2px 0">هتبان لطلبة ${esc(state.settings.faculty || 'كليتك')} — الفرقة ${esc(normYear(state.settings.year) || 'فرقتك')}، ومعاها ملخصها وكروتها وأسئلتها.</p>`}
             ${state.ui.shareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
                 <div class="col" style="gap:8px">
                     <span class="small">المحاضرة هتتشال على السيرفر وتظهر لكل طلبة ${rich(state.settings.faculty || 'لسه مش محددة')} — الفرقة ${rich(state.settings.year || 'لسه مش محددة')}، في مادة ${rich(lec.subject || 'لسه مش محددة')}.</span>
@@ -816,11 +861,33 @@ function viewLecture(lec) {
         if (!qs.length) {
             body = '<div class="empty">مفيش أسئلة في المحاضرة دي.</div>';
         } else if (!quiz.on) {
-            body = `<div class="card sand">
+            const o = state.ui.oral;
+            const oralCard = o.on ? `<div class="card" style="border-color:#BFE3DA;background:#F2FBF8;margin-bottom:10px">
+                <div class="row" style="justify-content:space-between;margin-bottom:6px">
+                    <span class="bold" style="font-size:14px">تسميع بالصوت</span>
+                    <span class="small muted">سؤال ${o.i + 1} من ${qs.length}</span>
+                </div>
+                <div class="bold" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich((qs[o.i] || {}).q || '')}</div>
+                ${o.busy ? '<div class="row"><span class="small muted">بيسمعك ويصحح…</span><span class="spinner"></span></div>' : ''}
+                ${o.result ? `<div class="card sand" style="margin-top:4px">
+                    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+                        <span class="bold" style="font-size:13px">${esc(o.result.verdict)}</span>
+                    </div>
+                    ${o.result.transcript ? `<div class="small muted" style="margin-bottom:6px">سمعتك بتقول: ${esc(o.result.transcript)}</div>` : ''}
+                    <div class="small" style="line-height:1.9">${rich(o.result.feedback)}</div>
+                    <div class="small muted" style="margin-top:8px">الإجابة الصح: ${rich(((qs[o.i] || {}).options || [])[(qs[o.i] || {}).answer_index] || '')}</div>
+                    <button class="btn small" data-action="oral-next" style="margin-top:10px">${o.i + 1 === qs.length ? 'خلصت التسميع' : 'السؤال اللي بعده'}</button>
+                </div>` : ''}
+                ${!o.result && !o.busy ? `<button class="btn" data-action="${o.rec ? 'oral-stop' : 'oral-rec'}" style="width:100%">${o.rec ? '⏹ وقّف وصحّح' : '🎙 ابدأ الإجابة بصوتك'}</button>` : ''}
+                <button class="btn small ghost" data-action="oral-close" style="width:100%;margin-top:8px">اقفل التسميع</button>
+            </div>` : '';
+            body = `${oralCard}<div class="card sand">
                 <div class="col" style="gap:10px">
                     <span class="bold" style="font-size:15px">امتحنّي</span>
                     <span class="small muted">${qs.length} سؤال على المحاضرة، سؤال ورا سؤال، وتصحيح على طول.</span>
                     <button class="btn" data-action="quiz-start">ابدأ الامتحان</button>
+                    <button class="btn ghost" data-action="oral-start">امتحنّي بصوتي</button>
+                    <span class="small muted">تجاوب بصوتك، والتطبيق يسمعك ويقولك الغلط فين.</span>
                 </div>
             </div>
             <div class="row" style="margin-top:16px"><span class="bold" style="font-size:13.5px">راجع كل الأسئلة</span></div>
@@ -863,6 +930,24 @@ function viewLecture(lec) {
                 <button class="btn" data-action="quiz-next" style="margin-top:12px">${quiz.i + 1 === qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده'}</button>` : ''}
             </div>`;
         }
+    } else if (tab === 'sheet') {
+        const pts = d.key_points || [];
+        const cardsS = d.flashcards || [];
+        const qsS = d.questions || [];
+        body = `<div class="card" id="sheet">
+            <div style="text-align:center;margin-bottom:10px">
+                <div class="bold" style="font-size:17px">${rich(lec.title)}</div>
+                <div class="small muted">${esc(lec.subject || '')} · ورقة واحدة قبل الامتحان</div>
+            </div>
+            <div class="sheet-sec"><span class="bold">الخلاصة</span><div class="small" style="line-height:1.9;margin-top:4px">${rich(d.summary || '')}</div></div>
+            <div class="sheet-sec"><span class="bold">أهم النقاط</span>
+                <ol class="sheet-list">${pts.map((p) => `<li><bdi>${rich(p.term || '')}</bdi> — ${rich(p.explanation || '')}</li>`).join('')}</ol></div>
+            <div class="sheet-sec"><span class="bold">كروت سريعة</span>
+                <ul class="sheet-list">${cardsS.map((c) => `<li>${rich(c.q || '')} → ${rich(c.a || '')}</li>`).join('')}</ul></div>
+            <div class="sheet-sec"><span class="bold">أسئلة متوقعة</span>
+                <ol class="sheet-list">${qsS.map((q) => `<li>${rich(q.q || '')}<div class="small muted">الإجابة: ${rich((q.options || [])[q.answer_index] || '')}</div></li>`).join('')}</ol></div>
+        </div>
+        <button class="btn" data-action="print-sheet" style="width:100%;margin-top:12px">اطبع أو خزّن PDF</button>`;
     } else if (tab === 'ask') {
         const chat = lec.chat || [];
         const msgs = chat.map((m) => `<div class="card ${m.role === 'user' ? 'sand' : ''}" style="margin-bottom:8px">
@@ -1057,7 +1142,7 @@ function maybeAutoCollege(r) {
 }
 
 function sharedCounts(it) {
-    return (it.views || 0) + ' شافوها · ' + (it.opens || 0) + ' حمّلوها';
+    return 'اتشافت ' + (it.views || 0) + ' مرة · اتحملت ' + (it.opens || 0) + ' مرة';
 }
 
 function viewCollege() {
@@ -1312,7 +1397,10 @@ document.addEventListener('click', async (e) => {
         state.ui.shareConfirm = null;
         render();
         try {
-            await callApi('/share', { college: state.settings.faculty, year: normYear(state.settings.year), subject: lec.subject, title: lec.title, data: lec.data });
+            const out = await callApi('/share', { college: state.settings.faculty, year: normYear(state.settings.year), subject: lec.subject, title: lec.title, data: lec.data });
+            lec.shareId = out.id || '';
+            lec.shareSecret = out.secret || '';
+            saveLectures();
             state.shared.loadedFor = '';
             toast('اتنشرت في مكتبة كليتك');
         } catch (err) {
@@ -1372,6 +1460,44 @@ document.addEventListener('click', async (e) => {
         } catch (err) {
             toast((err && err.message) || 'مش قادر أفتح المحاضرة.');
         }
+    } else if (a === 'share-remove') {
+        const lec = state.lectures.find((l) => l.id === btn.dataset.id);
+        if (!lec || !lec.shareId) return;
+        try {
+            await callApi('/unshare', { id: lec.shareId, college: state.settings.faculty, subject: lec.subject, secret: lec.shareSecret || '' });
+            lec.shareId = '';
+            lec.shareSecret = '';
+            saveLectures();
+            state.shared.loadedFor = '';
+            toast('اتلغت المشاركة، والمحاضرة اتشالت من مكتبة الكلية');
+        } catch (err) {
+            toast((err && err.message) || 'مش قادر ألغي المشاركة دلوقتي.');
+        }
+        render();
+    } else if (a === 'print-sheet') {
+        window.print();
+    } else if (a === 'oral-start') {
+        state.ui.oral = { on: true, i: 0, rec: null, chunks: [], busy: false, result: null };
+        render();
+    } else if (a === 'oral-close') {
+        if (state.ui.oral.rec) { try { state.ui.oral.rec.stop(); } catch (e) { /* ignore */ } }
+        state.ui.oral = { on: false, i: 0, rec: null, chunks: [], busy: false, result: null };
+        render();
+    } else if (a === 'oral-rec') {
+        await startOralRec();
+    } else if (a === 'oral-stop') {
+        const o = state.ui.oral;
+        if (o.rec) { try { o.rec.stop(); } catch (e) { toast('مش قادر أوقف التسجيل.'); } }
+    } else if (a === 'oral-next') {
+        const o = state.ui.oral;
+        const qs2 = currentLectureQuestions();
+        if (o.i + 1 >= qs2.length) {
+            state.ui.oral = { on: false, i: 0, rec: null, chunks: [], busy: false, result: null };
+            toast('خلصت التسميع كله. عاش.');
+        } else {
+            o.i += 1; o.result = null; o.busy = false;
+        }
+        render();
     } else if (a === 'term') {
         e.stopPropagation();
         const term = btn.dataset.term || '';
