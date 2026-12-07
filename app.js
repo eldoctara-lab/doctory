@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.6';
+const APP_VERSION = '0.23.7';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2570,15 +2570,16 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
     const tIn = ease((el - 0.05) / 0.55);
     const titleSize = Math.round(W * (land ? 0.058 : 0.062));
     ctx2d.font = '600 ' + titleSize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
-    ctx2d.textAlign = land ? 'left' : 'right';
-    ctx2d.direction = 'rtl';
+    const titleLatin = /^[A-Za-z]/.test(String(scene.title || '').trim());
+    ctx2d.textAlign = land || titleLatin ? 'left' : 'right';
+    ctx2d.direction = titleLatin ? 'ltr' : 'rtl';
     ctx2d.fillStyle = '#111A18';
     const titleY = Math.round(H * (land ? 0.26 : 0.24)) + Math.round((1 - tIn) * 24);
     ctx2d.globalAlpha = tIn;
     const titleLines = wrapText(String(scene.title || ''), land ? 34 : 24, 2);
     const tLh = Math.round(titleSize * 1.35);
     titleLines.forEach((ln, i) => {
-        const x = land ? M : W - M;
+        const x = land || titleLatin ? M : W - M;
         ctx2d.fillText(ln, x, titleY + i * tLh);
     });
     ctx2d.globalAlpha = 1;
@@ -2591,9 +2592,10 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
         if (p <= 0) return;
         ctx2d.globalAlpha = p;
         ctx2d.fillStyle = '#33403C';
-        ctx2d.direction = 'rtl';
-        ctx2d.textAlign = land ? 'left' : 'right';
-        const x = land ? M : W - M;
+        const lnLatin = /^[A-Za-z]/.test(String(ln || '').trim());
+        ctx2d.direction = lnLatin ? 'ltr' : 'rtl';
+        ctx2d.textAlign = land || lnLatin ? 'left' : 'right';
+        const x = land || lnLatin ? M : W - M;
         wrapText(String(ln || ''), land ? 52 : 34, 3).forEach((piece) => {
             ctx2d.fillText(piece, x, y);
             y += bLh;
@@ -2705,7 +2707,7 @@ async function makeLectureVideo(lec) {
         tick();
         rec.start();
         for (let i = 0; i < slides.length; i++) {
-            cur = { scene: { title: slides[i].title, lines: slides[i].lines, say: slides[i].say, dur: bufs[i].duration }, el: 0, idx: i };
+            cur = { scene: { title: slides[i].title, lines: slides[i].lines, say: slides[i].say, cap: slides[i].cap, dur: bufs[i].duration }, el: 0, idx: i };
             state.video.pct = Math.round(32 + (i / slides.length) * 66);
             state.video.stage = 'بيسجّل المشهد ' + (i + 1) + ' من ' + slides.length;
             renderVideoCard();
