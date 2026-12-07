@@ -1,7 +1,7 @@
 /* دكتوري — service worker
    بيخلي التطبيق يفتح من غير نت، وبيحدّث نفسه لما تنزل نسخة جديدة. */
 
-const VERSION = 'doctory-v0.14.0';
+const VERSION = 'doctory-v0.14.1';
 const SHELL = [
     './',
     './index.html',
@@ -11,11 +11,14 @@ const SHELL = [
     './manifest.webmanifest',
     './icon-192.png',
     './icon-512.png',
+    './cairo.ttf',
 ];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => {
+        caches.open(VERSION)
+            .then((cache) => Promise.all(SHELL.map((u) => cache.add(u).catch(() => null))))
+            .then(() => {
             // النسخة الجديدة بتاخد مكان القديمة على طول، عشان محدش يفضل شايف نسخة قديمة.
             return self.skipWaiting();
         })
@@ -51,14 +54,14 @@ self.addEventListener('fetch', (event) => {
                     caches.open(VERSION).then((c) => c.put(req, copy));
                     return res;
                 })
-                .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+                .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html', { ignoreSearch: true })))
         );
         return;
     }
 
     // ملفات التطبيق: من الكاش، وبنحدّثها في الخلفية.
     event.respondWith(
-        caches.match(req).then((cached) => {
+        caches.match(req, { ignoreSearch: true }).then((cached) => {
             const network = fetch(req)
                 .then((res) => {
                     const copy = res.clone();
