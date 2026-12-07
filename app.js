@@ -3,13 +3,13 @@
    التفريغ والتحليل بيعدّوا على سيرفرنا الصغير (Cloudflare Worker) — مفيش أي إعدادات للطالب. */
 
 const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
-const TTS_VOICE = 'Kore';
+const TTS_VOICE = 'Charon';
 const DAILY_LIMIT = 3;
 // Zone بتاع Monetag (Vignette Banner) على موقع دكتوري في حساب محمد.
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.28.0';
+const APP_VERSION = '0.28.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
