@@ -216,3 +216,11 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 .cmp th{background:#EFEAE0;font-weight:700;white-space:nowrap}
 .cmp tbody tr:nth-child(even) td{background:#FAF8F4}
 .cmp td:first-child{font-weight:700}
+
+/* المحتوى بقى إنجليزي الأول: كل بلوك محتوى ياخد اتجاهه من أول حرف قوي فيه،
+   عشان الأرقام والأقواس ما تتقلبش جوه حاوية عربية. */
+.summary, .point .term, .point .exp, .flashcard .q, .flashcard .a, .why,
+.cmp th, .cmp td, .card .bold, .opt, .sheet-sec > div {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
