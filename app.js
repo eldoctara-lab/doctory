@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -34,8 +34,16 @@ function rich(text) {
     let m;
     LATIN_RUN.lastIndex = 0;
     while ((m = LATIN_RUN.exec(s)) !== null) {
-        out += esc(s.slice(last, m.index)) + '<span class="term-tap" role="button" tabindex="0" data-action="term" data-term="' + esc(m[0]) + '"><bdi>' + esc(m[0]) + '</bdi></span>';
-        last = m.index + m[0].length;
+        const raw = m[0];
+        const trailMatch = raw.match(/[\s.()\/\-–:،,]+$/);
+        const trail = trailMatch ? trailMatch[0] : '';
+        const core = trail ? raw.slice(0, raw.length - trail.length) : raw;
+        out += esc(s.slice(last, m.index));
+        if (core) {
+            out += '<span class="term-tap" role="button" tabindex="0" data-action="term" data-term="' + esc(core) + '"><bdi>' + esc(core) + '</bdi></span>';
+        }
+        out += esc(trail);
+        last = m.index + raw.length;
     }
     out += esc(s.slice(last));
     return out;
