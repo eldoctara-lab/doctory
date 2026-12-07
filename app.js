@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.6';
+const APP_VERSION = '0.16.7';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -452,7 +452,8 @@ function xhrUpload(blob, mime, sid, onProgress) {
             try { j = JSON.parse(xhr.responseText); } catch (e) { j = null; }
             if (xhr.status >= 200 && xhr.status < 300 && j) resolve(j);
             else if (xhr.status === 413) reject(new Error('الجزء اللي بيرفع كبير على السيرفر. جرّب ملف أصغر.'));
-            else reject(new Error(apiError(xhr.status, j && j.error)));
+            else if (j && j.error) reject(new Error(j.error));
+            else reject(new Error(apiError(xhr.status, null)));
         };
         xhr.onerror = () => reject(new Error('الرفع قطع. اتأكد من النت وجرّب تاني.'));
         xhr.ontimeout = () => reject(new Error('الرفع خد وقت أطول من اللازم. جرّب على نت أقوى أو ارفع الملف جزئين.'));
@@ -516,10 +517,20 @@ async function transcribeInParts(blob) {
         const wav = await sliceToWav(buf, start, dur);
         state.upload.part = i + 1;
         renderUpload();
-        const out = await xhrUpload(wav, 'audio/wav', sid, (pr) => {
+        const onPr = (pr) => {
             state.upload.pct = Math.round(((i + pr) / parts) * 100);
             renderUpload();
-        });
+        };
+        let out = null;
+        try {
+            out = await xhrUpload(wav, 'audio/wav', sid, onPr);
+        } catch (e1) {
+            // محاولة تانية للجزء نفسه قبل ما نقول للطالب إن الرفع فشل
+            state.upload.stage = 'بيعيد الجزء ' + (i + 1);
+            renderUpload();
+            await new Promise((r) => setTimeout(r, 2000));
+            out = await xhrUpload(wav, 'audio/wav', sid, onPr);
+        }
         if (out.sid) sid = out.sid;
         if (out.text) text += (text ? '\n' : '') + out.text.trim();
     }
