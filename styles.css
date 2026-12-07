@@ -224,3 +224,11 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
   direction: ltr;
   text-align: left;
 }
+
+/* شريط الرفع في الخلفية — بيبان في أي شاشة طول ما الرفع شغال */
+.up-dock {
+  position: fixed; left: 12px; right: 12px; bottom: 74px; z-index: 55;
+  max-width: 496px; margin: 0 auto; background: #fff;
+  border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+  box-shadow: 0 6px 22px rgba(16, 40, 36, .12);
+}

@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.21';
+const APP_VERSION = '0.17.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -166,8 +166,14 @@ function loadLectures() {
     let recovered = false;
     state.lectures.forEach((l) => {
         if (l && l.status === 'processing') {
-            l.status = 'error';
-            l.error = 'التفريغ وقف في النص (يمكن الصفحة اتقفلت أو النت قطع). التسجيل محفوظ على جهازك — دوس «جرّب تاني».';
+            // لو فيه أجزاء خلصت قبل ما الصفحة تتقفل، بنكمّل من اللي بعدها بدل ما نبدأ من الأول.
+            if (l.up && l.up.part > 0 && l.up.part < l.up.parts) {
+                l.status = 'paused';
+                l.error = 'الرفع وقف عند الجزء ' + l.up.part + ' من ' + l.up.parts + '. التسجيل محفوظ على جهازك — دوس «كمّل الرفع» وهيكمّل من الجزء ' + (l.up.part + 1) + '.';
+            } else {
+                l.status = 'error';
+                l.error = 'التفريغ وقف في النص (يمكن الصفحة اتقفلت أو النت قطع). التسجيل محفوظ على جهازك — دوس «جرّب تاني».';
+            }
             recovered = true;
         }
     });
@@ -440,6 +446,19 @@ async function refreshQuota() {
     if (q) { state.quota = q; render(); }
 }
 
+function uploadDock() {
+    const u = state.upload;
+    if (!u || !u.busy) return '';
+    return `<div class="up-dock">
+        <div class="row" style="justify-content:space-between;align-items:center">
+            <span class="small bold">${esc(u.stage || 'بيرفع الصوت')}${u.parts ? ' · جزء ' + (u.part || 1) + ' من ' + u.parts : ''}</span>
+            <span class="small muted">${u.pct || 0}%</span>
+        </div>
+        <div class="progress" style="margin-top:6px"><i style="width:${Math.max(3, Math.min(100, u.pct || 3))}%"></i></div>
+        <div class="small muted" style="margin-top:6px">الرفع شغال في الخلفية — تقدر تتنقل في التطبيق عادي.</div>
+    </div>`;
+}
+
 function renderUpload() {
     const u = state.upload || { pct: 0, stage: '' };
     const bar = document.getElementById('up-bar');
@@ -504,8 +523,8 @@ async function sliceToWav(buf, start, dur) {
 }
 
 /* الملفات الكبيرة: بنقسّمها ٥ دقايق ونفرّغها جزء ورا جزء */
-async function transcribeInParts(blob) {
-    state.upload = { pct: 2, stage: 'بجهّز الصوت', parts: 0, part: 0 };
+async function transcribeInParts(blob, lec) {
+    state.upload = { busy: true, pct: 2, stage: 'بجهّز الصوت', parts: 0, part: 0 };
     render();
     let buf = null;
     try {
@@ -519,11 +538,14 @@ async function transcribeInParts(blob) {
     }
     const SLICE = 60; // دقيقة للجزء: أسرع وأثبت على النت البطيء
     const parts = Math.max(1, Math.ceil(buf.duration / SLICE));
-    state.upload = { pct: 5, stage: 'بفرّغ الصوت', parts, part: 1 };
+    // استكمال: لو الأجزاء اللي فاتت محفوظة على المحاضرة، بنبدأ من اللي بعدها.
+    const saved = (lec && lec.up && lec.up.parts === parts && lec.up.part > 0) ? lec.up : null;
+    let text = saved ? (saved.text || '') : '';
+    let sid = saved ? (saved.sid || '') : '';
+    const firstPart = saved ? Math.min(saved.part, parts) : 0;
+    state.upload = { busy: true, pct: Math.round((firstPart / parts) * 100), stage: firstPart ? 'بيكمّل من الجزء ' + (firstPart + 1) : 'بفرّغ الصوت', parts, part: firstPart + 1 };
     render();
-    let text = '';
-    let sid = '';
-    for (let i = 0; i < parts; i++) {
+    for (let i = firstPart; i < parts; i++) {
         const start = i * SLICE;
         const dur = Math.min(SLICE, buf.duration - start);
         const wav = await sliceToWav(buf, start, dur);
@@ -545,20 +567,26 @@ async function transcribeInParts(blob) {
         }
         if (out.sid) sid = out.sid;
         if (out.text) text += (text ? '\n' : '') + out.text.trim();
+        // بنحفظ بعد كل جزء: لو الصفحة اتقفلت هنا، بنكمّل من اللي بعده.
+        if (lec) {
+            lec.up = { sid, part: i + 1, parts, text, at: Date.now() };
+            saveLectures();
+        }
     }
+    if (lec) { lec.up = null; saveLectures(); }
     return text;
 }
 
-async function transcribe(blob) {
+async function transcribe(blob, lec) {
     const MAX_ONE = 18 * 1024 * 1024;
     if (blob.size > 150 * 1024 * 1024) {
         throw new Error('الملف كبير أوي (أكتر من ١٥٠ ميجا). قسّمه جزئين أو سجّل من التطبيق.');
     }
     let text = '';
     if (blob.size > MAX_ONE) {
-        text = await transcribeInParts(blob);
+        text = await transcribeInParts(blob, lec);
     } else {
-        state.upload = { pct: 0, stage: 'بيرفع الصوت', parts: 0, part: 0 };
+        state.upload = { busy: true, pct: 0, stage: 'بيرفع الصوت', parts: 0, part: 0 };
         render();
         const out = await xhrUpload(blob, blob.type || 'audio/webm', '', (pr) => {
             state.upload.pct = Math.round(pr * 100);
@@ -672,18 +700,36 @@ function stopMeter() {
     meter = null;
 }
 
-async function processLecture(id) {
+let wakeLock = null;
+async function keepAwake(on) {
+    try {
+        if (on) {
+            if ('wakeLock' in navigator && !wakeLock) {
+                wakeLock = await navigator.wakeLock.request('screen');
+                wakeLock.addEventListener('release', () => { wakeLock = null; });
+            }
+        } else if (wakeLock) {
+            await wakeLock.release();
+            wakeLock = null;
+        }
+    } catch (e) { /* مش كل المتصفحات بتدعمها */ }
+}
+
+async function processLecture(id, opts) {
+    const resume = !!(opts && opts.resume);
     const lec = state.lectures.find((l) => l.id === id);
     if (!lec) return;
+    if (!resume) lec.up = null;
     lec.status = 'processing';
     lec.error = '';
-    state.upload = { pct: 0, stage: 'بجهّز الملف', parts: 0, part: 0 };
+    state.upload = { busy: true, pct: resume && lec.up ? Math.round((lec.up.part / Math.max(1, lec.up.parts)) * 100) : 0, stage: resume ? 'بيكمّل الرفع' : 'بجهّز الملف', parts: (lec.up && lec.up.parts) || 0, part: (lec.up && lec.up.part) || 0 };
     saveLectures();
     render();
+    await keepAwake(true);
     try {
         const blob = await idbGet(id);
         if (!blob) throw new Error('ملف التسجيل مش موجود على الجهاز.');
-        const text = await transcribe(blob);
+        const text = await transcribe(blob, lec);
         state.upload = { pct: 96, stage: 'بيحلّل المحاضرة', parts: 0, part: 0 };
         render();
         const data = await analyzeText(text);
@@ -697,9 +743,19 @@ async function processLecture(id) {
         toast('المحاضرة جاهزة');
         refreshQuota();
     } catch (err) {
-        lec.status = 'error';
-        lec.error = (err && err.message) || 'حصل خطأ.';
+        // لو الأجزاء اللي خلصت متسجلة، الحالة بتبقى «رفع ناقص» عشان يكمّل من مكانه.
+        if (lec.up && lec.up.part > 0 && lec.up.part < lec.up.parts) {
+            lec.status = 'paused';
+            lec.error = 'الرفع وقف عند الجزء ' + lec.up.part + ' من ' + lec.up.parts + '. ' + ((err && err.message) || '');
+        } else {
+            lec.status = 'error';
+            lec.error = (err && err.message) || 'حصل خطأ.';
+        }
         saveLectures();
+        render();
+    } finally {
+        state.upload = { busy: false, pct: 0, stage: '', parts: 0, part: 0 };
+        await keepAwake(false);
         render();
     }
 }
@@ -827,6 +883,7 @@ function statusPill(lec) {
     if (lec.demo) return '<span class="pill grey">نسخة تجريبية</span>';
     if (lec.status === 'ready') return '<span class="pill">جاهزة</span>';
     if (lec.status === 'processing') return '<span class="pill amber">بيتفّرغ…</span>';
+    if (lec.status === 'paused') return '<span class="pill amber">رفع ناقص</span>';
     if (lec.status === 'needs-key') return '<span class="pill grey">مستنية</span>';
     if (lec.status === 'error') return '<span class="pill red">في مشكلة</span>';
     return '<span class="pill grey">لسه</span>';
@@ -1071,6 +1128,18 @@ function viewLecture(lec) {
             <p class="small muted" style="margin:8px 0 0">ممكن ياخد من دقيقة لـ ٣ دقايق حسب طول المحاضرة. سيب الشاشة مفتوحة.</p>
             <div class="progress" style="margin-top:12px"><i id="up-bar" style="width:${Math.max(3, Math.min(100, up.pct || 3))}%"></i></div>
             <div class="small muted" id="up-txt" style="margin-top:6px">${esc((up.stage || '') + (up.parts ? ' · جزء ' + (up.part || 1) + ' من ' + up.parts : '') + (up.pct ? ' · ' + up.pct + '%' : ''))}</div></div>`;
+    } else if (lec.status === 'paused') {
+        const up = lec.up || { part: 0, parts: 0 };
+        body = `<div class="card sand">
+            <div class="col" style="gap:8px">
+                <span class="bold">الرفع وقف في النص</span>
+                <span class="small muted">${esc(lec.error || '')}</span>
+                <div class="progress" style="margin-top:4px"><i style="width:${Math.max(4, Math.round(((up.part || 0) / Math.max(1, up.parts || 1)) * 100))}%"></i></div>
+                <span class="small muted">خلص ${up.part || 0} جزء من ${up.parts || 0} — الباقي بس.</span>
+                <button class="btn" data-action="resume" data-id="${lec.id}">كمّل الرفع</button>
+                <button class="btn small ghost" data-action="retry" data-id="${lec.id}">ابدأ من الأول</button>
+            </div>
+        </div>`;
     } else if (lec.status === 'error') {
         body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)">
             <div class="col" style="gap:8px">
@@ -2183,6 +2252,7 @@ function render() {
             </div>
         </div>`;
     }
+    html += uploadDock();
     $app.innerHTML = html;
 
     if (state.rec) {
@@ -2505,6 +2575,8 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'retry') {
         processLecture(btn.dataset.id);
+    } else if (a === 'resume') {
+        processLecture(btn.dataset.id, { resume: true });
     } else if (a === 'save-profile') {
         state.settings.faculty = (document.getElementById('faculty') || {}).value || '';
         state.settings.year = normYear((document.getElementById('year') || {}).value);
