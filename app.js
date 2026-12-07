@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.7';
+const APP_VERSION = '0.23.8';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2607,7 +2607,7 @@ function drawScene(ctx2d, W, H, scene, el, idx, total) {
     if (capIn > 0 && scene.cap) {
         const capSize = Math.round(W * (land ? 0.026 : 0.032));
         const capH = Math.round(capSize * 3.4);
-        const capY = H - Math.round(H * 0.13) - capH;
+        const capY = H - Math.round(H * (land ? 0.16 : 0.18)) - capH;
         ctx2d.globalAlpha = capIn;
         ctx2d.fillStyle = '#F4F2EC';
         ctx2d.fillRect(M, capY, W - M * 2, capH);
