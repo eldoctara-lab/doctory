@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -79,7 +79,7 @@ const state = {
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
 
 function loadSettings() {
@@ -569,6 +569,7 @@ function viewLecture(lec) {
         ['points', 'أهم النقاط'],
         ['cards', 'كروت'],
         ['questions', 'أسئلة'],
+        ['ask', 'اسأل المحاضرة'],
         ['transcript', 'النص'],
     ];
 
@@ -707,6 +708,18 @@ function viewLecture(lec) {
                 <button class="btn" data-action="quiz-next" style="margin-top:12px">${quiz.i + 1 === qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده'}</button>` : ''}
             </div>`;
         }
+    } else if (tab === 'ask') {
+        const chat = lec.chat || [];
+        const msgs = chat.map((m) => `<div class="card ${m.role === 'user' ? 'sand' : ''}" style="margin-bottom:8px">
+            <div class="small muted" style="margin-bottom:4px">${m.role === 'user' ? 'إنت' : 'دكتوري'}</div>
+            <div style="font-size:14px;line-height:1.9">${rich(m.content)}</div>
+        </div>`).join('');
+        body = `${msgs || '<div class="empty">اسأل أي حاجة في المحاضرة دي، وهجاوبك من كلام الدكتور بس.</div>'}
+        ${state.ui.asking ? '<div class="card row"><span class="bold">بيفكر…</span><span class="spinner"></span></div>' : ''}
+        <div class="card" style="margin-top:10px">
+            <textarea id="askinput" rows="2" placeholder="اكتب سؤالك…" style="width:100%;border:0;outline:0;font:inherit;resize:none;background:transparent;color:inherit"></textarea>
+            <div class="row" style="justify-content:flex-end"><button class="btn small" data-action="ask-send">ابعت</button></div>
+        </div>`;
     } else {
         body = `<div class="card transcript">${rich(d.transcript || '')}</div>`;
     }
@@ -886,6 +899,29 @@ document.addEventListener('click', async (e) => {
         if (state.ui.answers[qi] !== undefined) return;
         state.ui.answers[qi] = Number(btn.dataset.o);
         render();
+    } else if (a === 'ask-send') {
+        const lec = state.lectures.find((l) => l.id === state.route.id);
+        const el = document.getElementById('askinput');
+        const q = ((el && el.value) || '').trim();
+        if (!lec || !q || state.ui.asking) return;
+        lec.chat = lec.chat || [];
+        lec.chat.push({ role: 'user', content: q });
+        state.ui.asking = true;
+        saveLectures();
+        render();
+        try {
+            const out = await callApi('/ask', {
+                transcript: (lec.data || {}).transcript || '',
+                question: q,
+                history: lec.chat.slice(-8),
+            });
+            lec.chat.push({ role: 'assistant', content: String(out.answer || '').replace(/\*\*/g, '') });
+        } catch (err) {
+            lec.chat.push({ role: 'assistant', content: (err && err.message) || 'مش قادر أجاوب دلوقتي. جرّب تاني.' });
+        }
+        state.ui.asking = false;
+        saveLectures();
+        render();
     } else if (a === 'retry') {
         processLecture(btn.dataset.id);
     } else if (a === 'save-profile') {
@@ -910,6 +946,14 @@ document.addEventListener('click', async (e) => {
         state.route = { name: 'home', id: null, tab: 'summary' };
         render();
         toast('اتمسح');
+    }
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.target && e.target.id === 'askinput' && e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        const btn = document.querySelector('[data-action="ask-send"]');
+        if (btn) btn.click();
     }
 });
 
