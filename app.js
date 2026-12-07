@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.23.2';
+const APP_VERSION = '0.23.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1178,7 +1178,7 @@ async function gradeOral(blob) {
 
 function summaryBlocks(d) {
     const bs = Array.isArray(d && d.summary_blocks) ? d.summary_blocks : [];
-    const clean = bs.map((b) => ({ en: String((b && b.en) || '').trim(), ar: String((b && b.ar) || '').trim() })).filter((b) => b.en || b.ar);
+    const clean = bs.map((b) => ({ en: stripArGloss((b && b.en) || ''), ar: String((b && b.ar) || '').trim() })).filter((b) => b.en || b.ar);
     if (clean.length) return clean;
     return String((d && d.summary) || '').split(/(?<=[.!?])\s+/).map((t) => t.trim()).filter(Boolean).map((en) => ({ en, ar: '' }));
 }
@@ -1189,6 +1189,14 @@ function summaryIsStale(d) {
     if (!bs.length) return true;
     if (bs.some((b) => !String((b && b.ar) || '').trim())) return true;
     return pts.some((p) => !String((p && p.ar) || '').trim());
+}
+
+function stripArGloss(s) {
+    return String(s || '')
+        .replace(/\s*\(([^()]*[\u0600-\u06FF][^()]*)\)/g, '')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
 }
 
 function dirOf(s) {
@@ -1211,8 +1219,8 @@ function paperHead(lec, sub) {
 
 function paperPointsHtml(pts) {
     return (pts || []).map((p, i) => `<div class="paper-pt">
-        <div class="paper-pt-h"><span class="blk-n">${i + 1}</span><span class="paper-pt-t" dir="${dirOf(p.term)}">${rich(p.term || '')}</span></div>
-        <div class="paper-pt-e" dir="${dirOf(p.explanation)}">${rich(p.explanation || '')}</div>
+        <div class="paper-pt-h"><span class="blk-n">${i + 1}</span><span class="paper-pt-t" dir="${dirOf(p.term)}">${rich(stripArGloss(p.term))}</span></div>
+        <div class="paper-pt-e" dir="${dirOf(stripArGloss(p.explanation))}">${rich(stripArGloss(p.explanation))}</div>
         ${p.ar ? `<div class="paper-pt-a" dir="rtl">${rich(p.ar)}</div>` : ''}
     </div>`).join('');
 }
@@ -2650,7 +2658,7 @@ async function makeLectureVideo(lec) {
     const sumShow = sumFull.length > 330 ? sumFull.slice(0, 327).trim() + '…' : sumFull;
     slides.push({ title, lines: sumShow ? [sumShow] : [], say: title + '. ' + sumFull.slice(0, 400) });
     (d.key_points || []).slice(0, 6).forEach((p) => {
-        slides.push({ title: p.term || '', lines: [p.explanation || ''], say: (p.term || '') + '. ' + (p.explanation || '') });
+        slides.push({ title: stripArGloss(p.term), lines: [stripArGloss(p.explanation)], say: stripArGloss(p.term) + '. ' + stripArGloss(p.explanation) });
     });
     if (slides.length < 2) { state.video = { busy: false, pct: 0, stage: '', url: '', err: 'المحاضرة مفيهاش نقاط كفاية لعمل فيديو.' }; render(); return; }
     const wantOrient = (state.video && state.video.orient) || 'portrait';
