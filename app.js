@@ -2678,7 +2678,7 @@ async function buildSlideAudio(segments, onProgress) {
         while (next < jobs.length) {
             const k = next++;
             const job = jobs[k];
-            const url = API_BASE + '/tts?lang=' + (job.lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(job.piece);
+            const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (job.lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(job.piece);
             const r = await fetch(url);
             if (!r.ok) throw new Error('الصوت مش متاح دلوقتي. لو الكوتا اليومية خلصت جرّب بعد شوية، واللي خلص محفوظ.');
             const ab = await r.arrayBuffer();
