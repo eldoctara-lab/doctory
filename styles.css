@@ -233,3 +233,19 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
   border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
   box-shadow: 0 6px 22px rgba(16, 40, 36, .12);
 }
+
+/* ---------- ورقة الدكتور ---------- */
+.paper { background:#fff; border:1px solid #E8E3D7; border-radius:8px; padding:22px 18px; box-shadow:0 1px 3px rgba(18,33,31,.07); }
+.paper-title { text-align:center; font-weight:800; font-size:18px; line-height:1.5; color:#12211F; }
+.paper-meta { text-align:center; font-size:11.5px; color:#8A9A96; margin-top:5px; }
+.paper-rule { height:2px; background:#0E7C6B; opacity:.8; margin:14px 0 18px; border-radius:2px; }
+.paper-sec { margin-bottom:18px; }
+.paper-sec-h { font-size:11.5px; font-weight:800; color:#0E7C6B; letter-spacing:.6px; margin-bottom:10px; }
+.blk { display:flex; gap:9px; margin-bottom:13px; }
+.blk-n { flex:none; width:19px; height:19px; border-radius:50%; background:#E7F4F1; color:#0E7C6B; font-size:10.5px; font-weight:800; display:grid; place-items:center; margin-top:2px; }
+.blk-en { font-size:14.5px; line-height:1.8; color:#12211F; }
+.blk-ar { font-size:12.5px; line-height:1.95; color:#5A6B67; margin-top:4px; }
+.paper-pt { margin-bottom:12px; }
+.paper-pt-t { font-size:14px; font-weight:800; color:#12211F; line-height:1.7; }
+.paper-pt-e { font-size:13px; line-height:1.85; color:#3D4E4A; margin-top:2px; }
+.paper-pt-a { font-size:12.5px; line-height:1.95; color:#5A6B67; margin-top:3px; }

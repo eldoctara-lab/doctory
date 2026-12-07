@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.18.5';
+const APP_VERSION = '0.19.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1173,6 +1173,198 @@ async function gradeOral(blob) {
     render();
 }
 
+
+/* ---------------- ورقة الدكتور + PDF ---------------- */
+
+function summaryBlocks(d) {
+    const bs = Array.isArray(d && d.summary_blocks) ? d.summary_blocks : [];
+    const clean = bs.map((b) => ({ en: String((b && b.en) || '').trim(), ar: String((b && b.ar) || '').trim() })).filter((b) => b.en || b.ar);
+    if (clean.length) return clean;
+    return String((d && d.summary) || '').split(/(?<=[.!?])\s+/).map((t) => t.trim()).filter(Boolean).map((en) => ({ en, ar: '' }));
+}
+
+function paperBlocksHtml(blocks) {
+    return blocks.map((b, i) => `<div class="blk"><span class="blk-n">${i + 1}</span><span class="col" style="gap:0">
+        <span class="blk-en" dir="auto">${rich(b.en)}</span>
+        ${b.ar ? `<span class="blk-ar" dir="auto">${rich(b.ar)}</span>` : ''}
+    </span></div>`).join('');
+}
+
+function paperHead(lec, sub) {
+    return `<div class="paper-title" dir="auto">${rich(lec.title || '')}</div>
+        <div class="paper-meta">${esc(lec.subject || '')}${sub ? ' · ' + esc(sub) : ''}</div>
+        <div class="paper-rule"></div>`;
+}
+
+function paperPointsHtml(pts) {
+    return (pts || []).map((p, i) => `<div class="paper-pt"><div class="row" style="gap:9px;align-items:flex-start">
+        <span class="blk-n">${i + 1}</span>
+        <span class="col" style="gap:0">
+            <span class="paper-pt-t" dir="auto">${rich(p.term || '')}</span>
+            <span class="paper-pt-e" dir="auto">${rich(p.explanation || '')}</span>
+            ${p.ar ? `<span class="paper-pt-a" dir="auto">${rich(p.ar)}</span>` : ''}
+        </span></div></div>`).join('');
+}
+
+function jpegFromCanvas(cv) {
+    const b64 = cv.toDataURL('image/jpeg', 0.87).split(',')[1];
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+}
+
+function buildPdf(jpegs, pw, ph) {
+    const parts = [];
+    let len = 0;
+    const addS = (str) => { const b = new TextEncoder().encode(str); parts.push(b); len += b.length; };
+    const addB = (b) => { parts.push(b); len += b.length; };
+    addS('%PDF-1.4\n');
+    const n = jpegs.length;
+    const offsets = [];
+    const startObj = (num) => { offsets[num] = len; addS(num + ' 0 obj\n'); };
+    startObj(1); addS('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    const kids = [];
+    for (let i = 0; i < n; i++) kids.push((3 + i * 3) + ' 0 R');
+    startObj(2); addS('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + n + ' >>\nendobj\n');
+    for (let i = 0; i < n; i++) {
+        const a = 3 + i * 3;
+        startObj(a);
+        addS('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 ' + (a + 2) + ' 0 R >> >> /Contents ' + (a + 1) + ' 0 R >>\nendobj\n');
+        const stream = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q';
+        startObj(a + 1);
+        addS('<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream\nendobj\n');
+        startObj(a + 2);
+        addS('<< /Type /XObject /Subtype /Image /Width ' + pw + ' /Height ' + ph + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpegs[i].length + ' >>\nstream\n');
+        addB(jpegs[i]);
+        addS('\nendstream\nendobj\n');
+    }
+    const xrefAt = len;
+    const total = 3 + n * 3;
+    addS('xref\n0 ' + total + '\n0000000000 65535 f \n');
+    for (let i = 1; i < total; i++) addS(String(offsets[i] || 0).padStart(10, '0') + ' 00000 n \n');
+    addS('trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF\n');
+    const out = new Uint8Array(len);
+    let off = 0;
+    parts.forEach((b) => { out.set(b, off); off += b.length; });
+    return out;
+}
+
+function paperToJpegs(lec) {
+    const d = lec.data || {};
+    const W = 1240;
+    const H = 1754;
+    const M = 92;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const ctx = cv.getContext('2d');
+    const pages = [];
+    let y = M;
+    const isAr = (t) => (String(t).match(/[\u0600-\u06FF]/g) || []).length > (String(t).match(/[A-Za-z]/g) || []).length;
+    const newPage = () => { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); y = M; };
+    const need = (h) => { if (y + h > H - M) { pages.push(jpegFromCanvas(cv)); newPage(); } };
+    const wrap = (text, font, color, lh, ar) => {
+        ctx.font = font;
+        ctx.fillStyle = color;
+        ctx.direction = ar ? 'rtl' : 'ltr';
+        ctx.textAlign = ar ? 'right' : 'left';
+        const x = ar ? W - M : M;
+        const maxW = W - M * 2;
+        const words = String(text || '').split(/\s+/).filter(Boolean);
+        let line = '';
+        words.forEach((w) => {
+            const test = line ? line + ' ' + w : w;
+            if (ctx.measureText(test).width > maxW && line) {
+                need(lh);
+                ctx.fillText(line, x, y);
+                y += lh;
+                line = w;
+            } else line = test;
+        });
+        if (line) { need(lh); ctx.fillText(line, x, y); y += lh; }
+    };
+    newPage();
+    // العنوان
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 40px Cairo, system-ui, sans-serif';
+    ctx.fillStyle = '#12211F';
+    const title = String(lec.title || '');
+    const tw = ctx.measureText(title).width;
+    if (tw > W - M * 2) { ctx.font = 'bold 30px Cairo, system-ui, sans-serif'; }
+    ctx.fillText(title, W / 2, y + 30);
+    y += 60;
+    ctx.font = '22px Cairo, system-ui, sans-serif';
+    ctx.fillStyle = '#8A9A96';
+    ctx.fillText(String(lec.subject || ''), W / 2, y);
+    y += 30;
+    ctx.fillStyle = '#0E7C6B';
+    ctx.fillRect(M, y, W - M * 2, 4);
+    y += 44;
+    // الملخص: كل سطر إنجليزي وتحته العربي
+    ctx.textAlign = 'left';
+    ctx.direction = 'ltr';
+    ctx.font = 'bold 22px Cairo, system-ui, sans-serif';
+    ctx.fillStyle = '#0E7C6B';
+    ctx.fillText('SUMMARY', M, y);
+    y += 40;
+    summaryBlocks(d).forEach((b, i) => {
+        need(120);
+        ctx.font = 'bold 20px Cairo, system-ui, sans-serif';
+        ctx.fillStyle = '#0E7C6B';
+        ctx.textAlign = 'left';
+        ctx.direction = 'ltr';
+        ctx.fillText(String(i + 1) + '.', M, y);
+        wrap(b.en, '26px Cairo, system-ui, sans-serif', '#12211F', 40, false);
+        if (b.ar) wrap(b.ar, '24px Cairo, system-ui, sans-serif', '#5A6B67', 38, true);
+        y += 18;
+    });
+    // أهم النقاط
+    need(80);
+    y += 16;
+    ctx.font = 'bold 22px Cairo, system-ui, sans-serif';
+    ctx.fillStyle = '#0E7C6B';
+    ctx.textAlign = 'left';
+    ctx.direction = 'ltr';
+    ctx.fillText('KEY POINTS', M, y);
+    y += 40;
+    (d.key_points || []).forEach((pt, i) => {
+        need(110);
+        ctx.font = 'bold 20px Cairo, system-ui, sans-serif';
+        ctx.fillStyle = '#0E7C6B';
+        ctx.textAlign = 'left';
+        ctx.direction = 'ltr';
+        ctx.fillText(String(i + 1) + '.', M, y);
+        wrap(pt.term || '', 'bold 24px Cairo, system-ui, sans-serif', '#12211F', 38, false);
+        wrap(pt.explanation || '', '22px Cairo, system-ui, sans-serif', '#3D4E4A', 36, false);
+        if (pt.ar) wrap(pt.ar, '22px Cairo, system-ui, sans-serif', '#5A6B67', 36, true);
+        y += 14;
+    });
+    // رقم الصفحة على كل صفحة
+    pages.push(jpegFromCanvas(cv));
+    return { jpegs: pages, W, H };
+}
+
+function downloadPaperPdf(lec) {
+    try {
+        const out = paperToJpegs(lec);
+        const bytes = buildPdf(out.jpegs, out.W, out.H);
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const name = String(lec.title || 'doctory').replace(/[^\w\u0600-\u06FF -]+/g, '').slice(0, 50).trim() || 'doctory';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name + '.pdf';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+        toast('الـ PDF اتنزّل (' + out.jpegs.length + ' صفحة)');
+    } catch (e) {
+        toast('مش قادر أطلع الـ PDF دلوقتي.');
+    }
+}
+
 function viewLecture(lec) {
     const tab = state.route.tab || 'summary';
     const d = lec.data || {};
@@ -1237,10 +1429,14 @@ function viewLecture(lec) {
             </div>
         </div>`;
     } else if (tab === 'summary') {
-        body = `<div class="card sand summary" dir="auto">${rich(d.summary || '')}</div>
+        body = `<div class="paper" id="paper">
+            ${paperHead(lec, 'ملخص المحاضرة')}
+            <div class="paper-sec"><div class="paper-sec-h">الملخص</div>${paperBlocksHtml(summaryBlocks(d))}</div>
+        </div>
             <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
                 <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
+                <button class="btn small" data-action="pdf" data-id="${lec.id}">نزّل PDF</button>
             </div>
             <p class="hint" style="margin:6px 2px 0">${esc(ttsEngineLabel())}</p>
             ${lec.shareId
@@ -1287,14 +1483,11 @@ function viewLecture(lec) {
                 </span>
             </div>`;
     } else if (tab === 'points') {
-        body = (d.key_points || []).map((p) => `
-            <div class="point">
-                <span class="dot"></span>
-                <span class="col" style="gap:2px">
-                    <span class="term" dir="auto">${rich(p.term)}</span>
-                    <span class="exp" dir="auto">${rich(p.explanation)}</span>
-                </span>
-            </div>`).join('');
+        body = `<div class="paper" id="paper">
+            ${paperHead(lec, 'أهم النقاط')}
+            <div class="paper-sec"><div class="paper-sec-h">أهم النقاط</div>${paperPointsHtml(d.key_points)}</div>
+        </div>
+        <button class="btn small" data-action="pdf" data-id="${lec.id}" style="width:100%;margin-top:10px">نزّل PDF</button>`;
     } else if (tab === 'compare') {
         const tables = d.tables || null;
         if (state.ui.compareLoading) {
@@ -2794,6 +2987,11 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'retry') {
         processLecture(btn.dataset.id);
+    } else if (a === 'pdf') {
+        const lec = state.lectures.find((l) => l.id === btn.dataset.id);
+        if (!lec) return;
+        toast('بجهّز الـ PDF…');
+        setTimeout(() => downloadPaperPdf(lec), 60);
     } else if (a === 'group-open') {
         state.ui.group = { subject: btn.dataset.subject || '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 };
         state.route = { name: 'group', id: btn.dataset.subject || '', tab: 'summary' };
