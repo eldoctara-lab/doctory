@@ -281,3 +281,29 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 
 .paper .term-tap, .paper .term-tap bdi { border-bottom: 0 !important; text-decoration: none !important; }
 .paper .term-tap { color: inherit; }
+
+/* ---------- الطباعة / PDF: vector من محرك المتصفح ---------- */
+@media print {
+  @page { size: A4; margin: 18mm 16mm 20mm; }
+  html, body { background: #fff !important; color: #111A18 !important; }
+  .topbar, .bottom-nav, .tabs, .btn, .hint, .ghost-btn, .pill, .upload-dock, .spinner { display: none !important; }
+  .screen { padding: 0 !important; max-width: none !important; }
+  .paper, #sheet { border: 0 !important; box-shadow: none !important; padding: 0 !important; max-width: 62ch !important; margin: 0 auto !important; }
+  .paper-rule { margin: 10mm 0 6mm !important; }
+  .paper-sec { margin-bottom: 8mm !important; }
+  .paper-sec-h { font-size: 9pt !important; letter-spacing: 1px; border-bottom: 0.4pt solid #CFCCC2 !important; padding-bottom: 2mm !important; margin-bottom: 4mm !important; }
+  .blk, .paper-pt { break-inside: avoid; page-break-inside: avoid; margin-bottom: 5mm !important; }
+  .blk-en, .paper-pt-t { font-size: 11pt !important; line-height: 1.55 !important; color: #111A18 !important; }
+  .blk-ar, .paper-pt-a { font-size: 10.5pt !important; line-height: 1.9 !important; color: #44514C !important; }
+  .paper-pt-e { font-size: 10.5pt !important; line-height: 1.6 !important; color: #33403C !important; }
+  .paper-title { font-size: 17pt !important; text-align: right !important; }
+  .paper-meta { font-size: 9pt !important; }
+  .blk-n { font-size: 8.5pt !important; color: #6B7873 !important; }
+  .card { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  a { text-decoration: none !important; color: inherit !important; }
+}
+
+/* الرقم جنب النص مباشرة */
+.blk-h { display: flex; align-items: baseline; gap: 8px; }
+.blk-n { flex: none; width: 16px; text-align: left; font-family: var(--font-en); font-size: 12px; font-weight: 500; color: var(--ink2); }
+.paper-pt-h { display: flex; align-items: baseline; gap: 8px; }

@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.20.5';
+const APP_VERSION = '0.21.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1184,26 +1184,25 @@ function summaryBlocks(d) {
 }
 
 function paperBlocksHtml(blocks) {
-    return blocks.map((b, i) => `<div class="blk"><span class="blk-n">${i + 1}</span><span class="col" style="gap:0">
-        <span class="blk-en" dir="auto">${rich(b.en)}</span>
-        ${b.ar ? `<span class="blk-ar" dir="auto">${rich(b.ar)}</span>` : ''}
-    </span></div>`).join('');
+    return blocks.map((b, i) => `<div class="blk">
+        <div class="blk-h"><span class="blk-n">${i + 1}</span><span class="blk-en" dir="auto">${rich(b.en)}</span></div>
+        ${b.ar ? `<div class="blk-ar" dir="auto">${rich(b.ar)}</div>` : ''}
+    </div>`).join('');
 }
 
 function paperHead(lec, sub) {
     const bits = [String(lec.subject || '').trim(), String(sub || '').trim()].filter(Boolean);
+    if (!bits.length) return '<div class="paper-rule" style="margin-top:4px"></div>';
     return `<div class="paper-meta">${esc(bits.join(' · '))}</div>
         <div class="paper-rule"></div>`;
 }
 
 function paperPointsHtml(pts) {
-    return (pts || []).map((p, i) => `<div class="paper-pt"><div class="row" style="gap:9px;align-items:flex-start">
-        <span class="blk-n">${i + 1}</span>
-        <span class="col" style="gap:0">
-            <span class="paper-pt-t" dir="auto">${rich(p.term || '')}</span>
-            <span class="paper-pt-e" dir="auto">${rich(p.explanation || '')}</span>
-            ${p.ar ? `<span class="paper-pt-a" dir="auto">${rich(p.ar)}</span>` : ''}
-        </span></div></div>`).join('');
+    return (pts || []).map((p, i) => `<div class="paper-pt">
+        <div class="paper-pt-h"><span class="blk-n">${i + 1}</span><span class="paper-pt-t" dir="auto">${rich(p.term || '')}</span></div>
+        <div class="paper-pt-e" dir="auto">${rich(p.explanation || '')}</div>
+        ${p.ar ? `<div class="paper-pt-a" dir="auto">${rich(p.ar)}</div>` : ''}
+    </div>`).join('');
 }
 
 function jpegFromCanvas(cv) {
@@ -1364,6 +1363,14 @@ function downloadPaperPdf(lec) {
     } catch (e) {
         toast('مش قادر أطلع الـ PDF دلوقتي.');
     }
+}
+
+function printPaper() {
+    document.body.classList.add('printing');
+    setTimeout(() => {
+        window.print();
+        setTimeout(() => document.body.classList.remove('printing'), 1200);
+    }, 150);
 }
 
 function viewLecture(lec) {
@@ -2989,10 +2996,8 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'retry') {
         processLecture(btn.dataset.id);
     } else if (a === 'pdf') {
-        const lec = state.lectures.find((l) => l.id === btn.dataset.id);
-        if (!lec) return;
-        toast('بجهّز الـ PDF…');
-        setTimeout(() => downloadPaperPdf(lec), 60);
+        // PDF vector من محرك المتصفح: عربي مظبوط ١٠٠٪ والنص قابل للبحث.
+        printPaper();
     } else if (a === 'group-open') {
         state.ui.group = { subject: btn.dataset.subject || '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 };
         state.route = { name: 'group', id: btn.dataset.subject || '', tab: 'summary' };
