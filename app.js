@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.11';
+const APP_VERSION = '0.16.12';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1083,6 +1083,7 @@ function viewLecture(lec) {
                 <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
             </div>
+            <p class="hint" style="margin:6px 2px 0">${esc(ttsEngineLabel())}</p>
             ${lec.shareId
                 ? `<button class="btn ghost" data-action="share-remove" data-id="${lec.id}" style="width:100%;margin-top:12px">متشاركة مع كليتك · الغِ المشاركة</button>
             <p class="hint" style="margin:6px 2px 0">الإلغاء بيشيلها من مكتبة الكلية على السيرفر. أي نسخة اتحمّلت على جهاز تاني قبل كده مش هتتشال.</p>`
@@ -1860,22 +1861,115 @@ function currentLectureQuestions() {
     return (lec && lec.data && lec.data.questions) || [];
 }
 
+/* ---------------- الصوت: صوت الجهاز العربي الأول، وجوجل خطة ب ---------------- */
+
+let ttsAudio = null;
+let ttsStop = false;
+
+function pickArVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const vs = window.speechSynthesis.getVoices() || [];
+    const score = (v) => {
+        const lang = String(v.lang || '').toLowerCase().replace('_', '-');
+        let sc = 0;
+        if (lang === 'ar-eg') sc += 100;
+        else if (lang.indexOf('ar-eg') === 0) sc += 90;
+        else if (lang.indexOf('ar') === 0) sc += 50;
+        else return -1;
+        const n = String(v.name || '').toLowerCase();
+        if (/female|salma|hala|zeina|sana|amina|layla|laila|mariam|nour/.test(n)) sc += 20;
+        if (/male|majed|maged|naayf|shakir|hamed/.test(n)) sc -= 15;
+        if (v.localService) sc += 5;
+        return sc;
+    };
+    let best = null;
+    let bestScore = 0;
+    vs.forEach((v) => { const sc = score(v); if (sc > bestScore) { best = v; bestScore = sc; } });
+    return best;
+}
+
+function ttsEngineLabel() {
+    const v = pickArVoice();
+    if (v) return 'صوت الجهاز: ' + (v.name || '') + ' (' + (v.lang || '') + ')';
+    return 'صوت جوجل (فصحى) — جهازك مفيهوش صوت عربي';
+}
+
+function splitForTts(text, max) {
+    const sents = String(text).split(/(?<=[.!?،؛:\n])\s+/);
+    const parts = [];
+    let cur = '';
+    sents.forEach((sen) => {
+        if ((cur ? cur + ' ' : '') .length + sen.length <= max) cur = (cur ? cur + ' ' : '') + sen;
+        else { if (cur) parts.push(cur); cur = sen; }
+    });
+    if (cur) parts.push(cur);
+    const out = [];
+    parts.forEach((p) => {
+        let rest = p;
+        while (rest.length > max) { out.push(rest.slice(0, max)); rest = rest.slice(max); }
+        if (rest) out.push(rest);
+    });
+    return out;
+}
+
+async function speakText(text, onEnd) {
+    stopSpeech();
+    ttsStop = false;
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) { toast('مفيش حاجة تتقرا.'); return; }
+    let voice = pickArVoice();
+    if (!voice && 'speechSynthesis' in window && !(window.speechSynthesis.getVoices() || []).length) {
+        await new Promise((r) => {
+            let done = false;
+            const fin = () => { if (!done) { done = true; r(); } };
+            try { window.speechSynthesis.onvoiceschanged = fin; } catch (e) { /* ignore */ }
+            setTimeout(fin, 1200);
+        });
+        voice = pickArVoice();
+    }
+    if (voice) {
+        const u = new SpeechSynthesisUtterance(clean);
+        u.voice = voice;
+        u.lang = voice.lang || 'ar-EG';
+        u.rate = 0.97;
+        u.pitch = 1;
+        u.onend = () => { if (onEnd) onEnd(); };
+        u.onerror = () => toast('القراءة الصوتية وقفت.');
+        window.speechSynthesis.speak(u);
+        return;
+    }
+    const parts = splitForTts(clean, 190);
+    for (let i = 0; i < parts.length; i++) {
+        if (ttsStop) return;
+        try {
+            const audio = new Audio(API_BASE + '/tts?lang=ar&text=' + encodeURIComponent(parts[i]));
+            ttsAudio = audio;
+            await new Promise((res, rej) => {
+                audio.onended = res;
+                audio.onerror = () => rej(new Error('tts'));
+                audio.play().catch(rej);
+            });
+        } catch (e) {
+            toast('الصوت مش متاح دلوقتي.');
+            return;
+        }
+    }
+    ttsAudio = null;
+    if (onEnd) onEnd();
+}
+
+function stopSpeech() {
+    ttsStop = true;
+    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    try { if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; } } catch (e) { /* ignore */ }
+}
+
 function speakSummary(lec) {
     const d = (lec && lec.data) || {};
-    const text = [d.title, d.summary].filter(Boolean).join('. ').replace(/\s+/g, ' ').trim();
+    const text = [d.title, d.summary].filter(Boolean).join('. ');
     if (!text) { toast('مفيش ملخص يتسمع.'); return; }
-    if (!('speechSynthesis' in window)) { toast('جهازك مش بيدعم القراءة الصوتية.'); return; }
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices() || [];
-    const ar = voices.find((v) => (v.lang || '').toLowerCase().indexOf('ar') === 0);
-    if (ar) u.voice = ar;
-    u.lang = ar ? ar.lang : 'ar-EG';
-    u.rate = 0.95;
-    u.onend = () => toast('خلص الملخص');
-    u.onerror = () => toast('القراءة الصوتية مش متاحة على الجهاز ده.');
-    window.speechSynthesis.speak(u);
     toast('بيقرأ الملخص…');
+    speakText(text, () => toast('خلص الملخص'));
 }
 
 function offlineStrip() {
@@ -2206,7 +2300,7 @@ document.addEventListener('click', async (e) => {
         const lec = state.lectures.find((l) => l.id === state.route.id);
         speakSummary(lec);
     } else if (a === 'speak-stop') {
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        stopSpeech();
         toast('اتقفل');
     } else if (a === 'answer') {
         const qi = Number(btn.dataset.q);
