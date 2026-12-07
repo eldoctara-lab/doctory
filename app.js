@@ -305,7 +305,7 @@ async function transcribe(blob) {
 async function analyzeText(transcript) {
     const out = await callApi('/analyze', { transcript });
     const d = out.data;
-    if (!d || !d.summary) throw new Error('التحليل مش رجع نتيجة. جرّب تاني.');
+    if (!d || !d.summary) throw new Error('الصوت مش واضح كفاية. سجّل تاني في مكان أهدى أو قرّب الموبايل من الدكتور.');
     return d;
 }
 
