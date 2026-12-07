@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.20.3';
+const APP_VERSION = '0.20.4';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1431,7 +1431,7 @@ function viewLecture(lec) {
         </div>`;
     } else if (tab === 'summary') {
         body = `<div class="paper" id="paper">
-            ${paperHead(lec, 'ملخص المحاضرة')}
+            ${paperHead(lec, '')}
             <div class="paper-sec"><div class="paper-sec-h">الملخص</div>${paperBlocksHtml(summaryBlocks(d))}</div>
         </div>
             <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -1485,7 +1485,7 @@ function viewLecture(lec) {
             </div>`;
     } else if (tab === 'points') {
         body = `<div class="paper" id="paper">
-            ${paperHead(lec, 'أهم النقاط')}
+            ${paperHead(lec, '')}
             <div class="paper-sec"><div class="paper-sec-h">أهم النقاط</div>${paperPointsHtml(d.key_points)}</div>
         </div>
         <button class="btn small" data-action="pdf" data-id="${lec.id}" style="width:100%;margin-top:10px">نزّل PDF</button>`;
