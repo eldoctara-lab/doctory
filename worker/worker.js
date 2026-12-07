@@ -283,6 +283,20 @@ const FIX_PROMPT = `النص اللي جاي تفريغ لمحاضرة طبية 
 - ممنوع شرح أو تعليق.
 رد بـ JSON بس: {"text":"النص بعد التصحيح"}`;
 
+
+function pcmToWav(pcm, rate) {
+  const n = pcm.length;
+  const buf = new ArrayBuffer(44 + n);
+  const v = new DataView(buf);
+  const wr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wr(0, 'RIFF'); v.setUint32(4, 36 + n, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wr(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(buf, 44).set(pcm);
+  return buf;
+}
+
 function shortHash(str) {
   let h = 5381;
   for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
@@ -672,6 +686,40 @@ export default {
         const buf = await r.arrayBuffer();
         if (env.COUNTER && buf.byteLength) { try { await env.COUNTER.put(key, buf, { expirationTtl: 604800 }); } catch (e) { /* ignore */ } }
         return new Response(buf, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
+      }
+      if (url.pathname === '/tts2') {
+        // صوت Gemini: عربي طبيعي. محتاج GEMINI_API_KEY في أسرار الـworker.
+        const text = String(url.searchParams.get('text') || '').slice(0, 800).trim();
+        if (!text) return json({ error: 'مفيش نص.' }, 400);
+        const voice = String(url.searchParams.get('voice') || 'Kore').slice(0, 24);
+        const style = String(url.searchParams.get('style') || 'اقرأ النص ده بصوت مدرّس مصري طبيعي، بسرعة متوسطة ووضوح عالي، من غير أي مقدمة:');
+        const key = env.GEMINI_API_KEY;
+        if (!key) return json({ error: 'مفتاح Gemini مش متظبط على السيرفر.' }, 503);
+        const ck = 'g2:' + voice + ':' + shortHash(text);
+        if (env.COUNTER) {
+          const hit = await env.COUNTER.get(ck, { type: 'arrayBuffer' });
+          if (hit && hit.byteLength) return new Response(hit, { headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=604800' } });
+        }
+        const body = {
+          contents: [{ parts: [{ text: style + '\n' + text }] }],
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+        };
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify(body),
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j) return json({ error: 'Gemini مش راضي يطلع صوت (' + r.status + ').', detail: j && j.error ? String(j.error.message || '').slice(0, 200) : '' }, 502);
+        const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+        const inline = parts.map((p) => p.inlineData || p.inline_data).filter(Boolean)[0];
+        if (!inline || !inline.data) return json({ error: 'Gemini رجّع رد من غير صوت.' }, 502);
+        const mime = String(inline.mimeType || inline.mime_type || 'audio/L16;rate=24000');
+        const pcm = Uint8Array.from(atob(inline.data), (c) => c.charCodeAt(0));
+        const rate = Number((mime.match(/rate=(\d+)/) || [])[1] || 24000);
+        const wav = pcmToWav(pcm, rate);
+        if (env.COUNTER) { try { await env.COUNTER.put(ck, wav, { expirationTtl: 604800 }); } catch (e) { /* ignore */ } }
+        return new Response(wav, { headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=604800' } });
       }
       if (url.pathname === '/fixterms' && req.method === 'POST') {
         const body = await req.json();
