@@ -4,6 +4,8 @@
 
 const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
+// رابط إعلان Monetag من حساب محمد (Direct Link).
+const AD_URL = 'https://uplcm.com/4/12410427';
 const APP_VERSION = '0.3.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -257,6 +259,29 @@ async function callApi(path, body, mime) {
     return json;
 }
 
+
+/* الطالب بيتفرج على إعلان، والسيرفر هو اللي بيزود المحاضرة — مش المتصفح. */
+async function watchAdForBonus() {
+    let granted = false;
+    const grant = async () => {
+        if (granted) return;
+        granted = true;
+        try {
+            const res = await fetch(API_BASE + '/bonus?device=' + encodeURIComponent(deviceId()), { method: 'POST' });
+            const j = await res.json().catch(() => null);
+            if (!res.ok || !j || j.error) { toast((j && j.error) || 'مش قادر أفتح محاضرة زيادة دلوقتي.'); return; }
+            toast('اتفتحتلك محاضرة زيادة');
+            await refreshQuota();
+        } catch (e) {
+            toast('مش قادر أتأكد من الإعلان. جرّب تاني.');
+        }
+    };
+    try { window.open(AD_URL, '_blank'); } catch (e) { /* ignore */ }
+    const onVisible = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', onVisible); setTimeout(grant, 800); } };
+    document.addEventListener('visibilitychange', onVisible);
+    setTimeout(grant, 20000);
+}
+
 async function getQuota() {
     try {
         const res = await fetch(API_BASE + '/quota?device=' + encodeURIComponent(deviceId()));
@@ -508,6 +533,8 @@ function viewHome() {
                     <span class="small muted">${state.quota ? `${state.quota.used} من ${state.quota.limit} محاضرات` : 'بيتحسب أول ما تفرّغ محاضرة'}</span>
                 </div>
             </div>
+            ${state.quota && state.quota.used >= state.quota.limit ? `
+            <button class="btn small" data-action="watch-ad" style="margin-top:10px">اتفرج على إعلان وخد محاضرة زيادة</button>` : ''}
         </div>
 
         <div class="row" style="margin-top:6px">
@@ -728,6 +755,8 @@ document.addEventListener('click', async (e) => {
         if (to === 'home') { state.route = { name: 'home', id: null, tab: 'summary' }; location.hash = '#/'; }
         else { state.route = { name: to, id: null, tab: 'summary' }; location.hash = '#/' + to; }
         render();
+    } else if (a === 'watch-ad') {
+        await watchAdForBonus();
     } else if (a === 'record') {
         await startRecording();
     } else if (a === 'stop') {
