@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.13.2';
+const APP_VERSION = '0.14.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -91,6 +91,7 @@ const state = {
     plan: { examDate: '', done: {} },
     term: null,
     exam: { loading: false, error: '', result: null, name: '' },
+    calc: { cw: '', cwMax: '', weight: '30', pass: '50', target: '85' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
@@ -674,6 +675,13 @@ function viewHome() {
             <button class="btn small" data-action="watch-ad" style="margin-top:10px">اتفرج على إعلان وخد محاضرة زيادة</button>` : ''}
         </div>
 
+        <button class="card row" data-action="nav" data-to="calc" style="width:100%;cursor:pointer;text-align:right;margin-bottom:10px">
+            <span class="col">
+                <span class="bold" style="font-size:13.5px">حاسبة الفاينل</span>
+                <span class="small muted">محتاج كام في الامتحان عشان تنجح أو تجيب تقدير</span>
+            </span>
+            <span class="btn small ghost">احسب</span>
+        </button>
         <button class="card row" data-action="nav" data-to="exam" style="width:100%;cursor:pointer;text-align:right;margin-bottom:10px">
             <span class="col">
                 <span class="bold" style="font-size:13.5px">امتحان قديم</span>
@@ -711,6 +719,45 @@ function viewRecord() {
             <p class="small muted" style="text-align:center;margin:0">اضغط المربع لما المحاضرة تخلص.<br>الصوت بيتحفظ على جهازك.</p>
         </div>
     </div>`;
+}
+
+function saveMindMap() {
+    const svg = document.getElementById('mindmap');
+    if (!svg) { toast('مفيش خريطة أتصورها.'); return; }
+    try {
+        const clone = svg.cloneNode(true);
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        clone.setAttribute('width', '1800');
+        clone.setAttribute('height', '1800');
+        const str = new XMLSerializer().serializeToString(clone);
+        const blob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1800;
+            canvas.height = 1800;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, 1800, 1800);
+            ctx.drawImage(img, 0, 0, 1800, 1800);
+            URL.revokeObjectURL(url);
+            canvas.toBlob((png) => {
+                if (!png) { toast('مش قادر أصوّر الخريطة.'); return; }
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(png);
+                a.download = 'mindmap.png';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+                toast('الخريطة اتحفظت في التنزيلات');
+            }, 'image/png');
+        };
+        img.onerror = () => toast('مش قادر أصوّر الخريطة. جرّب تكبّر وتصوّر الشاشة.');
+        img.src = url;
+    } catch (e) {
+        toast('مش قادر أصوّر الخريطة.');
+    }
 }
 
 async function startOralRec() {
@@ -761,6 +808,7 @@ function viewLecture(lec) {
     const tabs = [
         ['summary', 'ملخص'],
         ['points', 'أهم النقاط'],
+        ['map', 'خريطة ذهنية'],
         ['cards', 'كروت'],
         ['questions', 'أسئلة'],
         ['ask', 'اسأل المحاضرة'],
@@ -824,6 +872,48 @@ function viewLecture(lec) {
                     <span class="exp">${rich(p.explanation)}</span>
                 </span>
             </div>`).join('');
+    } else if (tab === 'map') {
+        const pts = (d.key_points || []).slice(0, 8);
+        if (!pts.length) {
+            body = '<div class="empty">مفيش نقاط كفاية لعمل خريطة. راجع المحاضرة الأول.</div>';
+        } else {
+            const W = 900, H = 900, cx = W / 2, cy = H / 2;
+            const branches = pts.map((p, i) => {
+                const ang = (Math.PI * 2 * i) / pts.length - Math.PI / 2;
+                const bx = cx + Math.cos(ang) * 250;
+                const by = cy + Math.sin(ang) * 250;
+                const words = String(p.explanation || '').split(/\s+/).filter(Boolean);
+                const leaves = [words.slice(0, 5).join(' '), words.slice(5, 10).join(' ')].filter((t2) => t2);
+                return { ang, bx, by, term: p.term || ('نقطة ' + (i + 1)), leaves };
+            });
+            const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#9CC9BF" stroke-width="3" />`).join('');
+            const leafEdges = branches.map((b) => b.leaves.map((lf, li) => {
+                const la = b.ang + (li === 0 ? -0.16 : 0.16);
+                const lx = b.bx + Math.cos(la) * 120;
+                const ly = b.by + Math.sin(la) * 120;
+                return `<line x1="${b.bx}" y1="${b.by}" x2="${lx}" y2="${ly}" stroke="#CBDDD8" stroke-width="2" />
+                    <foreignObject x="${lx - 90}" y="${ly - 26}" width="180" height="56"><div xmlns="http://www.w3.org/1999/xhtml" style="font:11px Cairo,sans-serif;color:#4A5A57;text-align:center;line-height:1.4">${esc(lf)}</div></foreignObject>`;
+            }).join('')).join('');
+            const nodes = branches.map((b) => `<circle cx="${b.bx}" cy="${b.by}" r="62" fill="#F4EFE3" stroke="#D9CBB2" stroke-width="2" />
+                <foreignObject x="${b.bx - 58}" y="${b.by - 30}" width="116" height="60"><div xmlns="http://www.w3.org/1999/xhtml" style="font:12px Cairo,sans-serif;font-weight:700;color:#1F2A28;text-align:center;line-height:1.35">${esc(b.term)}</div></foreignObject>`).join('');
+            const sc = state.ui.mapScale || 1;
+            body = `<div class="card" style="padding:8px;overflow:hidden">
+                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;touch-action:pan-y">
+                    <rect width="${W}" height="${H}" fill="#FFFFFF" />
+                    <g transform="translate(${cx} ${cy}) scale(${sc}) translate(${-cx} ${-cy})">
+                        ${edges}${leafEdges}
+                        <circle cx="${cx}" cy="${cy}" r="86" fill="#0E7C6B" />
+                        <foreignObject x="${cx - 78}" y="${cy - 40}" width="156" height="80"><div xmlns="http://www.w3.org/1999/xhtml" style="font:13px Cairo,sans-serif;font-weight:700;color:#fff;text-align:center;line-height:1.35">${esc(lec.title || 'المحاضرة')}</div></foreignObject>
+                        ${nodes}
+                    </g>
+                </svg>
+            </div>
+            <div class="row" style="gap:8px;margin-top:10px">
+                <button class="btn small ghost" data-action="map-in">تكبير +</button>
+                <button class="btn small ghost" data-action="map-out">تصغير −</button>
+                <button class="btn small" data-action="map-save">صوّر الماب</button>
+            </div>`;
+        }
     } else if (tab === 'cards') {
         const cards = d.flashcards || [];
         if (!cards.length) body = '<div class="empty">مفيش كروت في المحاضرة دي.</div>';
@@ -1263,6 +1353,104 @@ async function processExam(file) {
     }
 }
 
+function loadCalc() {
+    try {
+        const raw = localStorage.getItem('doctory.calc.v1');
+        if (raw) state.calc = { ...state.calc, ...JSON.parse(raw) };
+    } catch (e) { /* ignore */ }
+}
+
+function saveCalc() {
+    try { localStorage.setItem('doctory.calc.v1', JSON.stringify(state.calc)); } catch (e) { /* ignore */ }
+}
+
+function calcNumbers() {
+    const c = state.calc;
+    const cw = parseFloat(c.cw);
+    const cwMax = parseFloat(c.cwMax);
+    const weight = parseFloat(c.weight);
+    const pass = parseFloat(c.pass);
+    const target = parseFloat(c.target);
+    if (!(cwMax > 0) || !(weight >= 0) || !(weight <= 100)) return null;
+    const cwPct = Math.max(0, Math.min(100, (isFinite(cw) ? cw : 0) / cwMax * 100));
+    const fw = 100 - weight;
+    const needed = (goal) => {
+        if (fw <= 0) return null;
+        return (goal - cwPct * weight / 100) / (fw / 100);
+    };
+    return { cwPct, weight, fw, pass, target, needed };
+}
+
+function neededText(v) {
+    if (v === null) return '—';
+    if (v <= 0) return 'كفاية اللي معاك';
+    if (v > 100) return 'صعب جدًا';
+    return Math.ceil(v) + '%';
+}
+
+function viewCalc() {
+    const c = state.calc;
+    const n = calcNumbers();
+    const rows = n ? `
+        <div class="card sand">
+            <div class="col" style="gap:6px">
+                <span class="small muted">أعمال السنة بتمثل ${Math.round(n.cwPct)}% من إجمالي المادة</span>
+                <span class="small muted">الامتحان النهائي وزنه ${n.fw}%</span>
+            </div>
+        </div>
+        <div class="card">
+            <div class="row" style="justify-content:space-between;align-items:center">
+                <span class="col"><span class="bold" style="font-size:14px">عشان تنجح</span><span class="small muted">النجاح ${n.pass}%</span></span>
+                <span class="title" style="margin:0;font-size:22px;color:#0E7C6B">${neededText(n.needed(n.pass))}</span>
+            </div>
+        </div>
+        <div class="card">
+            <div class="row" style="justify-content:space-between;align-items:center">
+                <span class="col"><span class="bold" style="font-size:14px">عشان تجيب التقدير اللي اخترته</span><span class="small muted">${n.target}%</span></span>
+                <span class="title" style="margin:0;font-size:22px;color:#0E7C6B">${neededText(n.needed(n.target))}</span>
+            </div>
+        </div>
+        <p class="hint">الرقم ده هو أقل درجة محتاجها في الفاينل (من 100). لو طلع «كفاية اللي معاك» يعني حتى لو جبت صفر في الفاينل هتعدّي.</p>` : '<div class="empty">اكتب درجتك في أعمال السنة وكام من كام، وأنا أحسبلك.</div>';
+
+    return `${topbar('حاسبة الفاينل', 'home')}
+    <div class="screen">
+        <h1 class="title">محتاج كام في الفاينل؟</h1>
+        <p class="sub">اكتب درجاتك اللي خدتها، وأقولك محتاج كام في الامتحان النهائي.</p>
+        <div class="card">
+            <div class="col" style="gap:10px">
+                <div class="row" style="gap:10px">
+                    <div class="col" style="flex:1;gap:6px">
+                        <span class="bold" style="font-size:13px">درجتك في أعمال السنة</span>
+                        <input id="calc-cw" inputmode="decimal" value="${esc(c.cw)}" placeholder="مثلاً 27" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                    </div>
+                    <div class="col" style="flex:1;gap:6px">
+                        <span class="bold" style="font-size:13px">من كام</span>
+                        <input id="calc-cwmax" inputmode="decimal" value="${esc(c.cwMax)}" placeholder="مثلاً 40" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                    </div>
+                </div>
+                <div class="col" style="gap:6px">
+                    <span class="bold" style="font-size:13px">أعمال السنة وزنها كام من المادة؟ (%)</span>
+                    <input id="calc-weight" inputmode="decimal" value="${esc(c.weight)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                </div>
+                <div class="row" style="gap:10px">
+                    <div class="col" style="flex:1;gap:6px">
+                        <span class="bold" style="font-size:13px">درجة النجاح (%)</span>
+                        <input id="calc-pass" inputmode="decimal" value="${esc(c.pass)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                    </div>
+                    <div class="col" style="flex:1;gap:6px">
+                        <span class="bold" style="font-size:13px">التقدير اللي عايزه</span>
+                        <select id="calc-target" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff">
+                            ${[['85', 'امتياز (85%)'], ['75', 'جيد جدًا (75%)'], ['65', 'جيد (65%)'], ['50', 'مقبول (50%)']].map(([v, l]) => `<option value="${v}" ${String(c.target) === v ? 'selected' : ''}>${l}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+        ${rows}
+    </div>
+    ${bottomNav('home')}`;
+}
+
 function viewExam() {
     const ex = state.exam;
     const r = ex.result;
@@ -1411,6 +1599,7 @@ function render() {
     else if (r.name === 'plan') html = viewPlan();
     else if (r.name === 'college') html = viewCollege();
     else if (r.name === 'exam') html = viewExam();
+    else if (r.name === 'calc') html = viewCalc();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -1567,6 +1756,12 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'exam-run') {
         await processExam(state.exam.file);
+    } else if (a === 'map-in' || a === 'map-out') {
+        const cur = state.ui.mapScale || 1;
+        state.ui.mapScale = Math.max(0.6, Math.min(2.2, cur + (a === 'map-in' ? 0.25 : -0.25)));
+        render();
+    } else if (a === 'map-save') {
+        saveMindMap();
     } else if (a === 'print-sheet') {
         window.print();
     } else if (a === 'oral-start') {
@@ -1744,6 +1939,11 @@ document.addEventListener('change', async (e) => {
         processPdf(t.files[0]);
     } else if (t.dataset && t.dataset.action === 'pick-exam' && t.files && t.files[0]) {
         processExam(t.files[0]);
+    } else if (t.id === 'calc-cw' || t.id === 'calc-cwmax' || t.id === 'calc-weight' || t.id === 'calc-pass' || t.id === 'calc-target') {
+        const key = { 'calc-cw': 'cw', 'calc-cwmax': 'cwMax', 'calc-weight': 'weight', 'calc-pass': 'pass', 'calc-target': 'target' }[t.id];
+        state.calc[key] = t.value;
+        saveCalc();
+        render();
     } else if (t.id === 'examdate') {
         state.plan.examDate = t.value;
         savePlan();
@@ -1801,6 +2001,7 @@ function routeFromHash() {
     if (parts[0] === 'plan') return { name: 'plan', id: null, tab: 'summary' };
     if (parts[0] === 'college') return { name: 'college', id: null, tab: 'summary' };
     if (parts[0] === 'exam') return { name: 'exam', id: null, tab: 'summary' };
+    if (parts[0] === 'calc') return { name: 'calc', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
@@ -1814,6 +2015,7 @@ window.addEventListener('hashchange', () => {
 function boot() {
     loadSettings();
     loadLectures();
+    loadCalc();
     state.route = routeFromHash();
     render();
     refreshQuota();
