@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.18.1';
+const APP_VERSION = '0.18.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1534,6 +1534,12 @@ function viewLecture(lec) {
         </div>`;
     } else {
         body = `<div class="card transcript">${rich(d.transcript || '')}</div>`;
+        if (lec.rawText) {
+            body += `<details class="card" style="margin-top:10px;padding:10px 12px">
+                <summary class="small bold" style="cursor:pointer">النص قبل تصحيح المصطلحات</summary>
+                <div class="transcript" style="margin-top:8px;font-size:12.5px">${rich(lec.rawText)}</div>
+            </details>`;
+        }
     }
 
     return `
