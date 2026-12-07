@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.6.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -589,7 +589,7 @@ function viewHome() {
                 <span class="small muted">من مسجّل الصوت في الموبايل</span>
             </span>
             <span class="btn small ghost">اختار ملف</span>
-            <input type="file" accept="audio/*" data-action="pick-file" style="display:none" />
+            <input type="file" accept="audio/*" data-action="pick-file" aria-label="اختار ملف صوت" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
         </label>
 
         <label class="card row" style="cursor:pointer">
@@ -598,7 +598,7 @@ function viewHome() {
                 <span class="small muted">ملزمة أو سلايدات، والنص اللي فيها بيتشرح</span>
             </span>
             <span class="btn small ghost">اختار PDF</span>
-            <input type="file" accept="application/pdf,.pdf" data-action="pick-pdf" style="display:none" />
+            <input type="file" accept="application/pdf,.pdf" data-action="pick-pdf" aria-label="اختار ملف PDF" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
         </label>
 
         <div class="card sand">
