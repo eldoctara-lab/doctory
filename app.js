@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.25.0';
+const APP_VERSION = '0.25.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2735,11 +2735,23 @@ async function makeExplainVideo(lec) {
             const sc = await slideScript(slides[i], i + 1, slides.length, slides[i - 1] && slides[i - 1].title, slides[i + 1] && slides[i + 1].title);
             plan.push({ slide: slides[i], script: sc });
         }
+        // الفيديو بيتكتب على القرص (OPFS) بدل الرام، عشان محاضرة ساعة ما تفجّرش التاب.
+        let opfsFile = null;
+        let target;
+        try {
+            const root = await navigator.storage.getDirectory();
+            const fh = await root.getFileHandle('doctory-video-' + Date.now() + '.mp4', { create: true });
+            const w = await fh.createWritable();
+            target = new Mp4Muxer.FileSystemWritableFileStreamTarget(w);
+            opfsFile = { fh: fh, w: w };
+        } catch (e) {
+            target = new Mp4Muxer.ArrayBufferTarget();
+        }
         const muxer = new Mp4Muxer.Muxer({
-            target: new Mp4Muxer.ArrayBufferTarget(),
+            target: target,
             video: { codec: 'avc', width: W, height: H },
             audio: { codec: 'opus', sampleRate: 48000, numberOfChannels: 1 },
-            fastStart: 'in-memory',
+            fastStart: opfsFile ? false : 'in-memory',
         });
         const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { throw e; } });
         venc.configure({ codec: 'avc1.42001f', width: W, height: H, bitrate: land ? 1600000 : 1300000, framerate: FPS });
@@ -2775,7 +2787,7 @@ async function makeExplainVideo(lec) {
                 });
                 aenc.encode(ad);
                 ad.close();
-                if ((off / step) % 400 === 0) await new Promise((r) => setTimeout(r, 0));
+                while (aenc.encodeQueueSize > 30) await new Promise((r) => setTimeout(r, 4));
             }
             // video frames
             const dur = built.total;
@@ -2786,6 +2798,7 @@ async function makeExplainVideo(lec) {
                 const vf = new VideoFrame(cv, { timestamp: Math.round((t + ft) * 1e6), duration: Math.round(1e6 / FPS) });
                 venc.encode(vf, { keyFrame: f % (FPS * 2) === 0 });
                 vf.close();
+                while (venc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 3));
                 if (f % 12 === 0) {
                     state.video.pct = Math.round(21 + ((i + f / frames) / plan.length) * 78);
                     state.video.stage = 'بيرسم السلايد ' + (i + 1) + ' من ' + plan.length;
@@ -2799,7 +2812,13 @@ async function makeExplainVideo(lec) {
         await aenc.flush();
         muxer.finalize();
         try { cv.remove(); } catch (e) { /* ignore */ }
-        const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+        let blob;
+        if (opfsFile) {
+            await opfsFile.w.close();
+            blob = await opfsFile.fh.getFile();
+        } else {
+            blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+        }
         if (!blob.size) throw new Error('الفيديو طلع فاضي. جرّب تاني.');
         if (state.video.url) { try { URL.revokeObjectURL(state.video.url); } catch (e) { /* ignore */ } }
         state.video = { busy: false, pct: 100, stage: '', url: URL.createObjectURL(blob), err: '', orient: wantOrient, bytes: blob.size };
