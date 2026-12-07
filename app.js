@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.18.2';
+const APP_VERSION = '0.18.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -98,7 +98,7 @@ const state = {
     video: { busy: false, pct: 0, stage: '', url: '', err: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
 };
 
 function loadSettings() {
@@ -1573,6 +1573,80 @@ function searchIndex() {
     return out;
 }
 
+async function loadGroup(subject) {
+    const g = state.ui.group;
+    if (g.loading) return;
+    g.subject = subject; g.loading = true; g.error = ''; g.items = []; g.i = 0; g.picked = null; g.done = false; g.score = 0;
+    render();
+    try {
+        const college = (state.settings.faculty || '').trim();
+        if (!college) throw new Error('حدد كليتك من «حسابي» الأول، عشان نشوف مادة زمايلك في نفس الكلية.');
+        const res = await fetch(API_BASE + '/group?college=' + encodeURIComponent(college) + '&subject=' + encodeURIComponent(subject));
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error || 'مش قادر أجيب أسئلة المادة.');
+        g.items = j.questions || [];
+        if (!g.items.length) g.error = 'لسه محدش شارك أسئلة في المادة دي. شارك محاضرة من عندك، وأسئلتها هتظهر هنا لكل زمايلك.';
+    } catch (e) {
+        g.error = (e && e.message) || 'حصل خطأ وأنا بجيب الأسئلة.';
+    }
+    g.loading = false;
+    render();
+}
+
+function viewGroup() {
+    const g = state.ui.group;
+    const subject = state.route.id || g.subject || '';
+    if (!g.loading && !g.items.length && !g.error) loadGroup(subject);
+    const college = state.settings.faculty || '';
+    let body = '';
+    if (g.loading) {
+        body = '<div class="card sand"><div class="row"><span class="bold">بجيب أسئلة المادة…</span><span class="spinner"></span></div></div>';
+    } else if (g.error) {
+        body = `<div class="card"><div class="col" style="gap:8px"><span class="small">${esc(g.error)}</span>
+            <button class="btn small ghost" data-action="group-reload" data-subject="${esc(subject)}">جرّب تاني</button></div></div>`;
+    } else if (g.done) {
+        const total = g.items.length;
+        body = `<div class="card sand"><div class="col" style="gap:8px">
+            <span class="bold">خلصت أسئلة المادة</span>
+            <span class="small muted">جاوبت صح ${g.score} من ${total}.</span>
+            <button class="btn" data-action="group-reload" data-subject="${esc(subject)}">ابدأ من الأول</button></div></div>`;
+    } else {
+        const q = g.items[g.i];
+        const answered = g.picked !== null;
+        const opts = (q.options || []).map((o, oi) => {
+            const isRight = oi === q.answer_index;
+            const isPick = oi === g.picked;
+            const cls = answered ? (isRight ? 'option right' : (isPick ? 'option wrong' : 'option dim')) : 'option';
+            return `<button class="${cls}" data-action="group-answer" data-o="${oi}">
+                <span class="letter">${['أ', 'ب', 'ج', 'د'][oi] || oi + 1}</span>
+                <span class="col" style="gap:2px;text-align:left" dir="auto">${rich(o)}</span>
+            </button>`;
+        }).join('');
+        const pct = q.n ? Math.round((q.ok / q.n) * 100) : 0;
+        body = `<div class="card">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                <span class="small muted">سؤال ${g.i + 1} من ${g.items.length}</span>
+                <span class="small muted">${esc(q.lecture || '')}</span>
+            </div>
+            <div class="bold" dir="auto" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich(q.q)}</div>
+            <div class="col" style="gap:8px">${opts}</div>
+            ${answered ? `<div class="why" dir="auto" style="margin-top:10px">${rich(q.why || '')}</div>
+            <div class="card sand" style="margin-top:10px;padding:10px 12px">
+                <span class="small">${q.n ? `${q.n} طالب من كليتك جاوبوا السؤال ده — ${pct}% فيهم جاوبوا صح` : 'انت أول واحد يجاوب السؤال ده من كليتك'}</span>
+            </div>
+            <button class="btn" data-action="group-next" style="margin-top:10px">${g.i + 1 >= g.items.length ? 'خلّص' : 'اللي بعده'}</button>` : ''}
+        </div>
+        <p class="hint" style="margin:8px 2px 0">الأسئلة دي جاية من محاضرات شاركها زمايلك في «${esc(college)}» مادة «${esc(subject)}». إجابتك بتتبعت كرقم بس — مفيش اسمك ولا محاضرتك.</p>`;
+    }
+    return `${topbar('مذاكرة جماعية', 'library')}
+    <div class="screen">
+        <h1 class="title">مذاكرة جماعية</h1>
+        <p class="sub">أسئلة مادة «${esc(subject)}» من محاضرات زمايلك في نفس الكلية. جاوب وشوف نسبتك مقارنة بيهم.</p>
+        ${body}
+    </div>
+    ${bottomNav('library')}`;
+}
+
 function viewLibrary() {
     const ready = state.lectures.filter((l) => l.status === 'ready');
     const groups = {};
@@ -1582,7 +1656,10 @@ function viewLibrary() {
     });
     const keys = Object.keys(groups);
     const blocks = keys.map((k) => `
-        <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">${rich(k)}</span><span class="small muted">${groups[k].length} محاضرة</span></div>
+        <div class="row" style="margin:16px 2px 8px;justify-content:space-between;align-items:center">
+            <span class="row" style="gap:6px"><span class="bold" style="font-size:13.5px">${rich(k)}</span><span class="small muted">${groups[k].length} محاضرة</span></span>
+            <button class="btn small ghost" data-action="group-open" data-subject="${esc(k)}">مذاكرة جماعية</button>
+        </div>
         ${groups[k].map((l) => `
             <button class="card lecture-item" data-action="open" data-id="${l.id}" style="margin-bottom:8px;width:100%">
                 <span class="col">
@@ -2312,6 +2389,7 @@ function render() {
     else if (r.name === 'settings') html = viewSettings();
     else if (r.name === 'search') html = viewSearch();
     else if (r.name === 'library') html = viewLibrary();
+    else if (r.name === 'group') html = viewGroup();
     else if (r.name === 'plan') html = viewPlan();
     else if (r.name === 'college') html = viewCollege();
     else if (r.name === 'exam') html = viewExam();
@@ -2669,6 +2747,35 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'retry') {
         processLecture(btn.dataset.id);
+    } else if (a === 'group-open') {
+        state.ui.group = { subject: btn.dataset.subject || '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 };
+        state.route = { name: 'group', id: btn.dataset.subject || '', tab: 'summary' };
+        location.hash = '#/group/' + encodeURIComponent(btn.dataset.subject || '');
+        render();
+    } else if (a === 'group-reload') {
+        state.ui.group.items = [];
+        loadGroup(btn.dataset.subject || state.route.id || '');
+    } else if (a === 'group-answer') {
+        const g = state.ui.group;
+        const q = g.items[g.i];
+        if (q && g.picked === null) {
+            g.picked = Number(btn.dataset.o);
+            const ok = g.picked === q.answer_index;
+            if (ok) g.score++;
+            q.n = (q.n || 0) + 1;
+            if (ok) q.ok = (q.ok || 0) + 1;
+            render();
+            fetch(API_BASE + '/group/answer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ qid: q.qid, ok, device: deviceId() }),
+            }).catch(() => {});
+        }
+    } else if (a === 'group-next') {
+        const g = state.ui.group;
+        g.picked = null;
+        if (g.i + 1 >= g.items.length) g.done = true; else g.i++;
+        render();
     } else if (a === 'queue-check') {
         const lc = state.lectures.find((x) => x.id === btn.dataset.id);
         if (lc) { await pollQueue(lc); toast('بنشوف الطابور…'); }
@@ -2781,6 +2888,7 @@ function routeFromHash() {
         const tab = ['summary', 'points', 'cards', 'questions', 'transcript'].includes(parts[2]) ? parts[2] : 'summary';
         return { name: 'lecture', id: parts[1], tab };
     }
+    if (parts[0] === 'group') return { name: 'group', id: decodeURIComponent(parts[1] || ''), tab: 'summary' };
     if (parts[0] === 'settings') return { name: 'settings', id: null, tab: 'summary' };
     if (parts[0] === 'search') return { name: 'search', id: null, tab: 'summary' };
     if (parts[0] === 'library') return { name: 'library', id: null, tab: 'summary' };
