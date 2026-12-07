@@ -2,7 +2,7 @@
    سجّل المحاضرة → تفريغ + ملخص + أهم النقاط + كروت + أسئلة.
    التفريغ والتحليل بيعدّوا على سيرفرنا الصغير (Cloudflare Worker) — مفيش أي إعدادات للطالب. */
 
-const API_BASE = 'https://doctory-proxy.eldctara.workers.dev';
+const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 const APP_VERSION = '0.3.0';
 const LS_SETTINGS = 'doctory.settings.v1';
