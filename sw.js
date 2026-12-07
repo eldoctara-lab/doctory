@@ -1,7 +1,7 @@
 /* دكتوري — service worker
    بيخلي التطبيق يفتح من غير نت، وبيحدّث نفسه لما تنزل نسخة جديدة. */
 
-const VERSION = 'doctory-v0.14.4';
+const VERSION = 'doctory-v0.14.5';
 const SHELL = [
     './',
     './index.html',
@@ -59,17 +59,20 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // ملفات التطبيق: من الكاش، وبنحدّثها في الخلفية.
-    event.respondWith(
-        caches.match(req, { ignoreSearch: true }).then((cached) => {
-            const network = fetch(req)
-                .then((res) => {
-                    const copy = res.clone();
-                    caches.open(VERSION).then((c) => c.put(req, copy));
-                    return res;
-                })
-                .catch(() => cached);
-            return cached || network;
-        })
-    );
+    // ملفات التطبيق: بنطابق نفس اللينك بالظبط الأول (فالنسخة الجديدة تنزل من النت)،
+    // ولو مفيش نت بنرجع أي نسخة مخزّنة عشان التطبيق يفتح أوفلاين.
+    event.respondWith((async () => {
+        const exact = await caches.match(req);
+        if (exact) return exact;
+        try {
+            const res = await fetch(req);
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(req, copy));
+            return res;
+        } catch (e) {
+            const loose = await caches.match(req, { ignoreSearch: true });
+            if (loose) return loose;
+            return new Response('', { status: 504, statusText: 'offline' });
+        }
+    })());
 });
