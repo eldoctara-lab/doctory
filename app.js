@@ -232,11 +232,24 @@ async function callApi(path, body, mime) {
     const headers = mime
         ? { 'Content-Type': 'application/octet-stream', 'X-Device': deviceId(), 'X-Mime': mime }
         : { 'Content-Type': 'application/json' };
-    const res = await fetch(API_BASE + path, {
+    const opts = {
         method: 'POST',
         headers,
+        cache: 'no-store',
         body: mime ? body : JSON.stringify(Object.assign({ device: deviceId() }, body)),
-    });
+    };
+    let res;
+    try {
+        res = await fetch(API_BASE + path, opts);
+    } catch (e1) {
+        await new Promise((r) => setTimeout(r, 1200));
+        try {
+            res = await fetch(API_BASE + path, opts);
+        } catch (e2) {
+            const nm = (e2 && e2.name) || 'خطأ';
+            throw new Error('مش قادر أوصل للسيرفر. اتأكد من النت وجرّب تاني. (' + nm + ')');
+        }
+    }
     let json = null;
     try { json = await res.json(); } catch (e) { /* ignore */ }
     if (!res.ok) throw new Error(apiError(res.status, json && json.error));
