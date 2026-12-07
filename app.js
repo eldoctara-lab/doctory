@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.20.4';
+const APP_VERSION = '0.20.5';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1214,7 +1214,7 @@ function jpegFromCanvas(cv) {
     return out;
 }
 
-function buildPdf(jpegs, pw, ph) {
+function buildPdf(jpegs, iw, ih, pw, ph) {
     const parts = [];
     let len = 0;
     const addS = (str) => { const b = new TextEncoder().encode(str); parts.push(b); len += b.length; };
@@ -1235,7 +1235,7 @@ function buildPdf(jpegs, pw, ph) {
         startObj(a + 1);
         addS('<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream\nendobj\n');
         startObj(a + 2);
-        addS('<< /Type /XObject /Subtype /Image /Width ' + pw + ' /Height ' + ph + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpegs[i].length + ' >>\nstream\n');
+        addS('<< /Type /XObject /Subtype /Image /Width ' + iw + ' /Height ' + ih + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpegs[i].length + ' >>\nstream\n');
         addB(jpegs[i]);
         addS('\nendstream\nendobj\n');
     }
@@ -1350,7 +1350,7 @@ function paperToJpegs(lec) {
 function downloadPaperPdf(lec) {
     try {
         const out = paperToJpegs(lec);
-        const bytes = buildPdf(out.jpegs, 595, 842);
+        const bytes = buildPdf(out.jpegs, out.W, out.H, 595, 842);
         const blob = new Blob([bytes], { type: 'application/pdf' });
         const name = String(lec.title || 'doctory').replace(/[^\w\u0600-\u06FF -]+/g, '').slice(0, 50).trim() || 'doctory';
         const url = URL.createObjectURL(blob);
