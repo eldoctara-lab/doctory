@@ -687,6 +687,49 @@ export default {
         if (env.COUNTER && buf.byteLength) { try { await env.COUNTER.put(key, buf, { expirationTtl: 604800 }); } catch (e) { /* ignore */ } }
         return new Response(buf, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
       }
+      if (url.pathname === '/tts3') {
+        // صوت مايكروسوفت نيرال (Edge TTS) — مجاني وبدون مفتاح.
+        const text = String(url.searchParams.get('text') || '').slice(0, 600).trim();
+        if (!text) return json({ error: 'مفيش نص.' }, 400);
+        const voice = String(url.searchParams.get('voice') || 'ar-EG-ShakirNeural').slice(0, 40);
+        const ck = 'e3:' + voice + ':' + shortHash(text);
+        if (env.COUNTER) {
+          const hit = await env.COUNTER.get(ck, { type: 'arrayBuffer' });
+          if (hit && hit.byteLength) return new Response(hit, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
+        }
+        const TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+        const wsUrl = 'https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=' + TOKEN + '&ConnectionId=' + crypto.randomUUID().replace(/-/g, '');
+        const resp = await fetch(wsUrl, { headers: { Upgrade: 'websocket' } });
+        const ws = resp.webSocket;
+        if (!ws) return json({ error: 'الاتصال بصوت مايكروسوفت فشل (' + resp.status + ').' }, 502);
+        ws.accept();
+        const chunks = [];
+        const done = new Promise((resolve) => {
+          ws.addEventListener('message', (ev) => {
+            if (typeof ev.data === 'string') { if (ev.data.indexOf('turn.end') > -1) resolve(); return; }
+            const arr = new Uint8Array(ev.data);
+            const hl = (arr[0] << 8) | arr[1];
+            const payload = arr.slice(2 + hl);
+            if (payload.length) chunks.push(payload);
+          });
+          ws.addEventListener('close', () => resolve());
+          ws.addEventListener('error', () => resolve());
+        });
+        const ts = new Date().toISOString();
+        ws.send('X-Timestamp:' + ts + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n' + JSON.stringify({ context: { synthesis: { audio: { metadataoptions: { sentenceBoundaryEnabled: false, wordBoundaryEnabled: false }, outputFormat: 'audio-24khz-48kbitrate-mono-mp3' } } } }));
+        const safe = text.replace(/[<&>]/g, ' ');
+        const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ar-EG'><voice name='" + voice + "'><prosody rate='-4%'>" + safe + '</prosody></voice></speak>';
+        ws.send('X-RequestId:' + crypto.randomUUID().replace(/-/g, '') + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + ts + 'Z\r\nPath:ssml\r\n\r\n' + ssml);
+        await done;
+        try { ws.close(); } catch (e) { /* ignore */ }
+        const total = chunks.reduce((n, c) => n + c.length, 0);
+        if (!total) return json({ error: 'مفيش صوت رجع من مايكروسوفت.' }, 502);
+        const out = new Uint8Array(total);
+        let o = 0;
+        for (const c of chunks) { out.set(c, o); o += c.length; }
+        if (env.COUNTER) { try { await env.COUNTER.put(ck, out.buffer, { expirationTtl: 604800 }); } catch (e) { /* ignore */ } }
+        return new Response(out.buffer, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
+      }
       if (url.pathname === '/tts2') {
         // صوت Gemini: عربي طبيعي. محتاج GEMINI_API_KEY في أسرار الـworker.
         const text = String(url.searchParams.get('text') || '').slice(0, 800).trim();
