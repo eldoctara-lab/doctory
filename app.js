@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.28.3';
+const APP_VERSION = '0.29.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -87,7 +87,7 @@ function todayLabel(ts) {
 
 const state = {
     quota: null,
-    settings: { faculty: '', year: '', autoDeleteAudio: false },
+    settings: { faculty: '', year: '', autoDeleteAudio: false, warm: false },
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
@@ -99,7 +99,7 @@ const state = {
     video: { busy: false, pct: 0, stage: '', url: '', err: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
 };
 
 function loadSettings() {
@@ -659,8 +659,14 @@ async function pollQueue(lec) {
     queueTimers[lec.id] = setInterval(tick, 30000);
 }
 
-async function analyzeText(transcript) {
-    const out = await callApi('/analyze', { transcript });
+async function analyzeText(transcript, slides) {
+    let payload = String(transcript || '');
+    if (slides && slides.length) {
+        const block = '\n\n[سلايدات المحاضرة من ملف الـPDF — استخدمها مع النص في الملخص والكروت والأسئلة]\n'
+            + slides.map((p) => '[سلايد ' + p.n + '] ' + String(p.text || '')).join('\n');
+        payload = (payload + block).slice(0, 118000);
+    }
+    const out = await callApi('/analyze', { transcript: payload });
     const d = out.data;
     if (!d || !d.summary) throw new Error('الصوت مش واضح كفاية. سجّل تاني في مكان أهدى أو قرّب الموبايل من الدكتور.');
     return d;
@@ -890,7 +896,7 @@ async function processPdf(file) {
         out = out.replace(/\s+/g, ' ').trim();
         if (out.length < 80) throw new Error('الملف ده مش فيه نص كفاية (غالبًا صور ممسوحة). ارفع PDF فيه نص، أو سجّل المحاضرة بالصوت.');
         await callApi('/use', {});
-        const data = await analyzeText(out.slice(0, 90000));
+        const data = await analyzeText(out.slice(0, 80000), pageList);
         data.transcript = out;
         data.pages = pageList;
         lecture.data = data;
@@ -1400,6 +1406,18 @@ function printPaper() {
     }, 150);
 }
 
+const AR_DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
+function slideNo(v) {
+    return Number(String(v || '').replace(/[٠-٩]/g, (d) => AR_DIGITS[d] || ''));
+}
+function slideChips(html) {
+    return String(html || '').replace(/\[سلايد\s*([0-9٠-٩]+)\]/g, (m, n) => {
+        const num = slideNo(n);
+        if (!num) return m;
+        return '<button class="pill slide-chip" data-action="goto-slide" data-n="' + num + '">سلايد ' + num + '</button>';
+    });
+}
+
 function viewLecture(lec) {
     const tab = state.route.tab || 'summary';
     const d = lec.data || {};
@@ -1411,6 +1429,7 @@ function viewLecture(lec) {
         ['cards', 'كروت'],
         ['questions', 'أسئلة'],
         ['ask', 'اسأل المحاضرة'],
+        ...((lec.hasPdf && (((lec.data || {}).pages) || []).length) ? [['slides', 'السلايدات']] : []),
         ['video', 'فيديو'],
         ['sheet', 'ورقة واحدة'],
         ['transcript', 'النص'],
@@ -1782,14 +1801,26 @@ function viewLecture(lec) {
         const chat = lec.chat || [];
         const msgs = chat.map((m) => `<div class="card ${m.role === 'user' ? 'sand' : ''}" style="margin-bottom:8px">
             <div class="small muted" style="margin-bottom:4px">${m.role === 'user' ? 'إنت' : 'دكتوري'}</div>
-            <div style="font-size:14px;line-height:1.9">${rich(m.content)}</div>
+            <div style="font-size:14px;line-height:1.9">${slideChips(rich(m.content))}</div>
         </div>`).join('');
         body = `${msgs || '<div class="empty">اسأل أي حاجة في المحاضرة دي، وهجاوبك من كلام الدكتور بس.</div>'}
         ${state.ui.asking ? '<div class="card row"><span class="bold">بيفكر…</span><span class="spinner"></span></div>' : ''}
         <div class="card" style="margin-top:10px">
-            <textarea id="askinput" rows="2" placeholder="اكتب سؤالك…" style="width:100%;border:0;outline:0;font:inherit;resize:none;background:transparent;color:inherit"></textarea>
+            <textarea id="askinput" rows="2" placeholder="اكتب سؤالك…" style="width:100%;border:0;outline:0;font:inherit;resize:none;background:transparent;color:inherit">${esc(state.ui.askPrefill || '')}</textarea>
             <div class="row" style="justify-content:flex-end"><button class="btn small" data-action="ask-send">ابعت</button></div>
         </div>`;
+    } else if (tab === 'slides') {
+        const pages = (d.pages || []);
+        body = pages.length
+            ? pages.map((p) => `<div class="card slide-page" id="slide-${p.n}">
+                <div class="row" style="justify-content:space-between;margin-bottom:6px">
+                    <span class="pill grey">سلايد ${p.n}</span>
+                    <button class="pill" data-action="ask-slide" data-n="${p.n}">اسأل عن السلايد</button>
+                </div>
+                <div class="bold" dir="auto" style="font-size:13px;margin-bottom:6px">${rich(p.title || '')}</div>
+                <div class="transcript" dir="auto" style="font-size:12.5px">${rich(p.text || '')}</div>
+            </div>`).join('')
+            : '<div class="empty">مفيش سلايدات في المحاضرة دي. ارفع ملف الـPDF تاني.</div>';
     } else {
         body = `<div class="card transcript">${rich(d.transcript || '')}</div>`;
         if (lec.rawText) {
@@ -2365,6 +2396,16 @@ function viewSettings() {
                     <span class="small muted">توفير مساحة على الجهاز</span>
                 </div>
                 <input type="checkbox" id="autodel" ${s.autoDeleteAudio ? 'checked' : ''} style="width:22px;height:22px;accent-color:#0E7C6B" />
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="row">
+                <div class="col">
+                    <span class="bold" style="font-size:13px">وضع مريح للعين</span>
+                    <span class="small muted">خلفية دافية وخط أكبر شوية، مناسب للمذاكرة بالليل</span>
+                </div>
+                <input type="checkbox" id="warmmode" ${s.warm ? 'checked' : ''} style="width:22px;height:22px;accent-color:#0E7C6B" />
             </div>
         </div>
 
@@ -3161,6 +3202,7 @@ function offlineStrip() {
 }
 
 function render() {
+    try { document.body.classList.toggle('warm', !!state.settings.warm); } catch (e) { /* ignore */ }
     const r = state.route;
     maybeAutoCollege(r);
     let html = '';
@@ -3497,6 +3539,18 @@ document.addEventListener('click', async (e) => {
         if (state.ui.answers[qi] !== undefined) return;
         state.ui.answers[qi] = Number(btn.dataset.o);
         render();
+    } else if (a === 'goto-slide') {
+        const n = btn.dataset.n;
+        state.route.tab = 'slides';
+        history.replaceState(null, '', '#/lecture/' + state.route.id + '/slides');
+        render();
+        const el = document.getElementById('slide-' + n);
+        if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } else if (a === 'ask-slide') {
+        state.ui.askPrefill = 'اشرحلي سلايد ' + btn.dataset.n + ' بالتفصيل، واربطه باللي قبله.';
+        state.route.tab = 'ask';
+        history.replaceState(null, '', '#/lecture/' + state.route.id + '/ask');
+        render();
     } else if (a === 'ask-send') {
         const lec = state.lectures.find((l) => l.id === state.route.id);
         const el = document.getElementById('askinput');
@@ -3513,12 +3567,21 @@ document.addEventListener('click', async (e) => {
             if (dd.summary) ctx.push('الملخص: ' + dd.summary);
             if ((dd.key_points || []).length) ctx.push('أهم النقاط: ' + dd.key_points.map((k) => (k.term || '') + ': ' + (k.explanation || '')).join(' | '));
             if ((dd.flashcards || []).length) ctx.push('الكروت: ' + dd.flashcards.map((c) => (c.q || '') + ' ← ' + (c.a || '')).join(' | '));
-            if (dd.transcript && dd.transcript.length > 200) ctx.push('نص المحاضرة: ' + String(dd.transcript).slice(0, 40000));
+            if (dd.transcript && dd.transcript.length > 200) ctx.push('نص المحاضرة: ' + String(dd.transcript).slice(0, 34000));
+            const pages = (dd.pages || []);
+            if (pages.length) {
+                ctx.push('سلايدات المحاضرة (كل سلايد برقمها، دي اللي بتتشرح في المحاضرة):\n'
+                    + pages.map((p) => '[سلايد ' + p.n + '] ' + String(p.text || '').slice(0, 1200)).join('\n'));
+            }
+            const askQ = pages.length
+                ? ('قواعد زيادة: لو جزء من الإجابة موجود في سلايد معينة، اقفل السطر بعلامة رقم السلايد بالشكل ده: [سلايد 3]، وممكن أكتر من سلايد. ولو الإجابة مش في السلايدات ولا في النص، قول كده صريح.\n\nالسؤال: ' + q)
+                : q;
             const out = await callApi('/ask', {
                 transcript: ctx.join('\n\n'),
-                question: q,
+                question: askQ,
                 history: lec.chat.slice(-8),
             });
+            state.ui.askPrefill = '';
             lec.chat.push({ role: 'assistant', content: String(out.answer || '').replace(/\*\*/g, '') });
         } catch (err) {
             lec.chat.push({ role: 'assistant', content: (err && err.message) || 'مش قادر أجاوب دلوقتي. جرّب تاني.' });
@@ -3636,6 +3699,10 @@ document.addEventListener('change', async (e) => {
     } else if (t.id === 'autodel') {
         state.settings.autoDeleteAudio = !!t.checked;
         saveSettings();
+    } else if (t.id === 'warmmode') {
+        state.settings.warm = !!t.checked;
+        saveSettings();
+        render();
     }
 });
 
@@ -3677,7 +3744,7 @@ function routeFromHash() {
     const h = location.hash.replace(/^#\/?/, '');
     const parts = h.split('/').filter(Boolean);
     if (parts[0] === 'lecture' && parts[1]) {
-        const tab = ['summary', 'points', 'cards', 'questions', 'transcript', 'map', 'compare', 'sheet', 'ask', 'video'].includes(parts[2]) ? parts[2] : 'summary';
+        const tab = ['summary', 'points', 'cards', 'questions', 'transcript', 'map', 'compare', 'sheet', 'ask', 'slides', 'video'].includes(parts[2]) ? parts[2] : 'summary';
         return { name: 'lecture', id: parts[1], tab };
     }
     if (parts[0] === 'group') return { name: 'group', id: decodeURIComponent(parts[1] || ''), tab: 'summary' };
@@ -3709,5 +3776,4 @@ function boot() {
     setInterval(() => { if (state.rec) render(); }, 1000);
     setInterval(() => checkForUpdate(false), 30 * 60 * 1000);
 }
-
 boot();

@@ -309,3 +309,12 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .paper-pt-h { display: flex; align-items: baseline; gap: 8px; direction: ltr; }
 
 #mindmap text { font-family: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
+
+/* ---------- وضع مريح للعين ---------- */
+body.warm { --page: #F7F1E7; --sand: #F3EADC; --line: #E6D9C6; --ink: #1E2A25; --ink2: #6A5C4E; background: #F7F1E7; }
+body.warm .card { background: #FFFBF3; }
+body.warm .topbar { background: rgba(255,251,243,.94); }
+body.warm .btn.ghost { background: #FFFBF3; }
+body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
+.slide-chip { font-size: 11px; padding: 2px 9px; margin: 0 3px; }
+.slide-page { scroll-margin-top: 76px; }
