@@ -59,6 +59,45 @@ const QUEUE_TTL = 604800;      // ٧ أيام: الطلب يفضل متاح لل
 const QUEUE_STALE_H = 24;      // بعد ٢٤ ساعة لازم يبان للمراجعة
 const QUEUED_MSG = 'طلبك في الطابور، جاهز خلال ساعات.';
 
+const GH_REPO = 'eldoctara-lab/pyramid-nights-releases';
+
+// بلاغ فوري: issue في GitHub فيه id والنوع والتوقيت والسبب بس. مفيش نص ولا بيانات طالب.
+async function notifyQueueIssue(env, meta) {
+  const tok = env.GH_ISSUES_TOKEN;
+  if (!tok) return false;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 4000);
+    const res = await fetch('https://api.github.com/repos/' + GH_REPO + '/issues', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + tok,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'doctory-queue',
+      },
+      body: JSON.stringify({
+        title: meta.id + ' | ' + (meta.kind || 'request'),
+        body: [
+          '- id: ' + meta.id,
+          '- kind: ' + (meta.kind || ''),
+          '- at (UTC): ' + new Date(meta.ts).toISOString(),
+          '- reason: ' + (meta.reason || '-'),
+          '- age at filing: 0h',
+        ].join('\n'),
+      }),
+      signal: ctl.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return false;
+    const out = await res.json().catch(() => null);
+    if (out && out.number && env.COUNTER) {
+      try { await env.COUNTER.put('rqgh:' + meta.id, String(out.number), { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ }
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
 async function enqueueReq(env, kind, payload, reason, device) {
   if (!env.COUNTER) return '';
   const id = 'rq-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -68,6 +107,7 @@ async function enqueueReq(env, kind, payload, reason, device) {
     await env.COUNTER.put('rq:' + id, JSON.stringify({ ...meta, payload: payload || null }), { expirationTtl: QUEUE_TTL });
     await env.COUNTER.put('rqidx:' + ts + ':' + id, JSON.stringify(meta), { expirationTtl: QUEUE_TTL });
   } catch (e) { return ''; }
+  await notifyQueueIssue(env, meta);
   return id;
 }
 
@@ -244,13 +284,18 @@ async function enqueuePart(env, jobId, n, buf, type) {
   await env.COUNTER.put(key, JSON.stringify({ type, audio: b64(new Uint8Array(buf)) }), { expirationTtl: 172800 });
   let job = null;
   try { const raw = await env.COUNTER.get('qjob:' + jobId); job = raw ? JSON.parse(raw) : null; } catch (e) { job = null; }
+  const isNewJob = !job;
   if (!job) job = { id: jobId, created: Date.now(), parts: {}, state: 'queued' };
   job.parts[n] = { state: 'queued', at: Date.now() };
   job.state = 'queued';
   await env.COUNTER.put('qjob:' + jobId, JSON.stringify(job), { expirationTtl: QUEUE_TTL });
-  try {
-    await env.COUNTER.put('rqidx:' + Date.now() + ':tr-' + jobId, JSON.stringify({ id: jobId, kind: 'transcribe', ts: Date.now(), reason: 'provider_quota' }), { expirationTtl: QUEUE_TTL });
-  } catch (e) { /* ignore */ }
+  if (isNewJob) {
+    const meta = { id: jobId, kind: 'transcribe', ts: Date.now(), reason: 'provider_quota' };
+    try {
+      await env.COUNTER.put('rqidx:' + meta.ts + ':tr-' + jobId, JSON.stringify(meta), { expirationTtl: QUEUE_TTL });
+    } catch (e) { /* ignore */ }
+    await notifyQueueIssue(env, meta);
+  }
   return job;
 }
 
