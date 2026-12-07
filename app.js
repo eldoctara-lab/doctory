@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.4';
+const APP_VERSION = '0.16.5';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1062,15 +1062,37 @@ function viewLecture(lec) {
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
             </div>
             ${lec.shareId
-                ? `<button class="btn ghost" data-action="share-remove" data-id="${lec.id}" style="width:100%;margin-top:12px">متشاركة مع كليتك · الغِ المشاركة</button>`
+                ? `<button class="btn ghost" data-action="share-remove" data-id="${lec.id}" style="width:100%;margin-top:12px">متشاركة مع كليتك · الغِ المشاركة</button>
+            <p class="hint" style="margin:6px 2px 0">الإلغاء بيشيلها من مكتبة الكلية على السيرفر. أي نسخة اتحمّلت على جهاز تاني قبل كده مش هتتشال.</p>`
                 : `<button class="btn" data-action="share-lecture" data-id="${lec.id}" style="width:100%;margin-top:12px">شارك في المكتبة</button>
-            <p class="hint" style="margin:6px 2px 0">هتبان لطلبة ${esc(state.settings.faculty || 'كليتك')} — الفرقة ${esc(normYear(state.settings.year) || 'فرقتك')}، ومعاها ملخصها وكروتها وأسئلتها.</p>`}
+            <p class="hint" style="margin:6px 2px 0">المكتبة مفتوحة لأي حد يكتب نفس الكلية والفرقة — مفيش تحقق من العضوية.</p>`}
             ${state.ui.shareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
-                <div class="col" style="gap:8px">
-                    <span class="small">المحاضرة هتتشال على السيرفر وتظهر لكل طلبة ${rich(state.settings.faculty || 'لسه مش محددة')} — الفرقة ${rich(state.settings.year || 'لسه مش محددة')}، في مادة ${rich(lec.subject || 'لسه مش محددة')}.</span>
+                <div class="col" style="gap:10px">
+                    <span class="bold" style="font-size:13.5px">اللي هيتبعت للسيرفر بالظبط</span>
+                    <div class="col" style="gap:4px">
+                        <span class="small">• العنوان: ${rich(lec.title || '')}</span>
+                        <span class="small">• الملخص (${String((d && d.summary) || '').length} حرف)</span>
+                        <span class="small">• أهم النقاط: ${((d && d.key_points) || []).length} نقطة</span>
+                        <span class="small">• الكروت: ${((d && d.flashcards) || []).length} كارت</span>
+                        <span class="small">• الأسئلة: ${((d && d.questions) || []).length} سؤال</span>
+                        <span class="small">• جداول المقارنة: ${((d && d.tables) || []).length} جدول</span>
+                    </div>
+                    <span class="small" style="color:#0E7C6B">التفريغ الكامل والتسجيل الصوتي مش بيتنقلوا — بيفضلوا على جهازك.</span>
+                    <span class="small">هتبان لأي حد يكتب الكلية «${rich(state.settings.faculty || 'لسه مش محددة')}» والفرقة «${rich(normYear(state.settings.year) || 'لسه مش محددة')}» في مادة «${rich(lec.subject || 'لسه مش محددة')}». مفيش تحقق إنه طالب في الكلية، فاعتبرها عامة.</span>
+                    <span class="small" style="color:var(--red)">ممنوع تنشر محاضرة فيها بيانات شخصية (أسماء مرضى، أرقام، صور) أو حاجة مش من حقك.</span>
                     <div class="row" style="gap:8px">
                         <button class="btn small" data-action="share-do" data-id="${lec.id}">انشر</button>
                         <button class="btn small ghost" data-action="share-cancel">إلغاء</button>
+                    </div>
+                </div>
+            </div>` : ''}
+            ${state.ui.unshareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
+                <div class="col" style="gap:8px">
+                    <span class="small">هتتشال من مكتبة الكلية على السيرفر، ومش هتظهر لطلبة جداد.</span>
+                    <span class="small" style="color:var(--red)">لكن أي حد نزّلها على جهازه قبل كده، النسخة اللي عنده مش هتتشال.</span>
+                    <div class="row" style="gap:8px">
+                        <button class="btn small" data-action="share-remove-do" data-id="${lec.id}">شيلها</button>
+                        <button class="btn small ghost" data-action="share-remove-cancel">إلغاء</button>
                     </div>
                 </div>
             </div>` : ''}
@@ -1493,6 +1515,7 @@ function viewCollege() {
     const editing = sh.editing || !ready;
     const items = sh.items;
 
+    const openNotice = `<p class="hint" style="margin:0 2px 10px">المكتبة دي مفتوحة لأي حد يكتب نفس الكلية والفرقة — مفيش تحقق من العضوية، فما تحطهاش فيها حاجة خاصة.</p>`;
     const setup = `<div class="card sand">
             <div class="col" style="gap:10px">
                 <span class="bold" style="font-size:13.5px">كليتك</span>
@@ -1506,6 +1529,7 @@ function viewCollege() {
             </div>
         </div>`;
 
+    const notice = editing ? '' : openNotice;
     const subjects = [];
     (items || []).forEach((it) => {
         const sj = (it.subject || '').trim();
@@ -1543,6 +1567,7 @@ function viewCollege() {
             <span class="col"><span class="bold" style="font-size:13px">${esc(college)}</span><span class="small muted">الفرقة ${esc(year)}</span></span>
             <button class="btn small ghost" data-action="lib-edit">تغيير</button>
         </div>` : ''}
+        ${notice}
         ${body}
     </div>
     ${bottomNav('library')}`;
@@ -1941,7 +1966,16 @@ document.addEventListener('click', async (e) => {
         state.ui.shareConfirm = null;
         render();
         try {
-            const out = await callApi('/share', { college: state.settings.faculty, year: normYear(state.settings.year), subject: lec.subject, title: lec.title, data: lec.data });
+            const full = lec.data || {};
+            const shareData = {
+                title: lec.title || '',
+                summary: String(full.summary || ''),
+                key_points: (full.key_points || []).slice(0, 20),
+                flashcards: (full.flashcards || []).slice(0, 40),
+                questions: (full.questions || []).slice(0, 20),
+                tables: (full.tables || []).slice(0, 3),
+            };
+            const out = await callApi('/share', { college: state.settings.faculty, year: normYear(state.settings.year), subject: lec.subject, title: lec.title, data: shareData });
             lec.shareId = out.id || '';
             lec.shareSecret = out.secret || '';
             saveLectures();
@@ -2005,8 +2039,15 @@ document.addEventListener('click', async (e) => {
             toast((err && err.message) || 'مش قادر أفتح المحاضرة.');
         }
     } else if (a === 'share-remove') {
+        state.ui.unshareConfirm = btn.dataset.id;
+        render();
+    } else if (a === 'share-remove-cancel') {
+        state.ui.unshareConfirm = null;
+        render();
+    } else if (a === 'share-remove-do') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (!lec || !lec.shareId) return;
+        state.ui.unshareConfirm = null;
         try {
             await callApi('/unshare', { id: lec.shareId, college: state.settings.faculty, subject: lec.subject, secret: lec.shareSecret || '' });
             lec.shareId = '';
