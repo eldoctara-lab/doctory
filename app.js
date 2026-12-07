@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.1';
+const APP_VERSION = '0.16.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -351,24 +351,42 @@ async function watchAdForBonus() {
             return;
         }
         const wait = Math.max(5, Number(out.wait) || 15);
-        state.ad = { busy: false, nonce: out.nonce, left: wait, error: '' };
+        state.ad = { busy: false, nonce: out.nonce, left: wait, error: '', loading: true };
         render();
+        // بنستنى الإعلان يظهر جوه الصفحة الأول. لو مظهرش، مش بنزود محاضرة.
+        const before = document.querySelectorAll('iframe').length;
         loadMonetagZone();
-        const started = Date.now();
-        const tick = setInterval(() => {
-            const left = Math.max(0, wait - Math.floor((Date.now() - started) / 1000));
-            state.ad.left = left;
-            if (left === 0) {
-                clearInterval(tick);
-                claimAdBonus();
-            } else if (document.getElementById('ad-left')) {
-                document.getElementById('ad-left').textContent = String(left);
+        const asked = Date.now();
+        const probe = setInterval(() => {
+            if (document.querySelectorAll('iframe').length > before) {
+                clearInterval(probe);
+                state.ad.loading = false;
+                render();
+                startAdCountdown(wait);
+            } else if (Date.now() - asked > 9000) {
+                clearInterval(probe);
+                state.ad = { busy: false, nonce: '', left: 0, error: 'مفيش إعلان متاح دلوقتي. جرّب تاني بعد شوية.' };
+                render();
             }
-        }, 1000);
+        }, 500);
     } catch (e) {
         state.ad = { busy: false, nonce: '', left: 0, error: 'مش قادر أفتح إعلان دلوقتي. جرّب تاني.' };
         render();
     }
+}
+
+function startAdCountdown(wait) {
+    const started = Date.now();
+    const tick = setInterval(() => {
+        const left = Math.max(0, wait - Math.floor((Date.now() - started) / 1000));
+        state.ad.left = left;
+        if (left === 0) {
+            clearInterval(tick);
+            claimAdBonus();
+        } else if (document.getElementById('ad-left')) {
+            document.getElementById('ad-left').textContent = String(left);
+        }
+    }, 1000);
 }
 
 async function claimAdBonus() {
@@ -1693,10 +1711,10 @@ function render() {
                 ${ad.error ? `<div class="bold" style="font-size:14px;margin-bottom:6px">مفيش محاضرة زيادة</div>
                     <div class="small" style="color:var(--red);line-height:1.8">${esc(ad.error)}</div>
                     <button class="btn small ghost" data-action="ad-close" style="margin-top:12px">تمام</button>`
-                : `<div class="bold" style="font-size:15px;margin-bottom:6px">الإعلان شغال…</div>
+                : `<div class="bold" style="font-size:15px;margin-bottom:6px">${ad.loading ? 'بنجهز الإعلان…' : 'الإعلان شغال…'}</div>
                     <div class="small muted" style="line-height:1.9">سيب الإعلان يخلص، وبعدها هتنفتحلك محاضرة زيادة لوحدها.</div>
-                    <div class="title" id="ad-left" style="margin:12px 0;font-size:34px;color:#0E7C6B">${ad.left}</div>
-                    <div class="small muted">ثانية</div>`}
+                    ${ad.loading ? '' : `<div class="title" id="ad-left" style="margin:12px 0;font-size:34px;color:#0E7C6B">${ad.left}</div>
+                    <div class="small muted">ثانية</div>`}`}
             </div>
         </div>`;
     }
