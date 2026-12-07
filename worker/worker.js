@@ -54,6 +54,27 @@ async function bump(env, key) {
   await env.COUNTER.put(key, String((await readCount(env, key)) + 1), { expirationTtl: 172800 });
 }
 
+/* ---------- طابور الطلبات: أي طلب مش قادر يتنفذ بيتسجل ويتنفذ بعدين ---------- */
+const QUEUE_TTL = 604800;      // ٧ أيام: الطلب يفضل متاح للمراجعة
+const QUEUE_STALE_H = 24;      // بعد ٢٤ ساعة لازم يبان للمراجعة
+const QUEUED_MSG = 'طلبك في الطابور، جاهز خلال ساعات.';
+
+async function enqueueReq(env, kind, payload, reason, device) {
+  if (!env.COUNTER) return '';
+  const id = 'rq-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const ts = Date.now();
+  const meta = { id, kind: String(kind || '').slice(0, 20), ts, device: String(device || 'anon').slice(0, 40), reason: String(reason || '').slice(0, 120) };
+  try {
+    await env.COUNTER.put('rq:' + id, JSON.stringify({ ...meta, payload: payload || null }), { expirationTtl: QUEUE_TTL });
+    await env.COUNTER.put('rqidx:' + ts + ':' + id, JSON.stringify(meta), { expirationTtl: QUEUE_TTL });
+  } catch (e) { return ''; }
+  return id;
+}
+
+function queuedReply(id, extra) {
+  return json({ queued: true, queueId: id || '', message: QUEUED_MSG, eta: 'جاهز خلال ساعات', ...(extra || {}) }, 202);
+}
+
 const COMPARE_PROMPT = `You build comparison tables for an Egyptian university student studying a lecture.
 Task: from the lecture text, produce comparison tables for things students mix up (drugs, diseases, types, mechanisms).
 
@@ -226,7 +247,10 @@ async function enqueuePart(env, jobId, n, buf, type) {
   if (!job) job = { id: jobId, created: Date.now(), parts: {}, state: 'queued' };
   job.parts[n] = { state: 'queued', at: Date.now() };
   job.state = 'queued';
-  await env.COUNTER.put('qjob:' + jobId, JSON.stringify(job), { expirationTtl: 172800 });
+  await env.COUNTER.put('qjob:' + jobId, JSON.stringify(job), { expirationTtl: QUEUE_TTL });
+  try {
+    await env.COUNTER.put('rqidx:' + Date.now() + ':tr-' + jobId, JSON.stringify({ id: jobId, kind: 'transcribe', ts: Date.now(), reason: 'provider_quota' }), { expirationTtl: QUEUE_TTL });
+  } catch (e) { /* ignore */ }
   return job;
 }
 
@@ -472,7 +496,7 @@ export default {
         if (!tr) {
           // كل المزوّدين خلصوا النهارده: الجزء بيدخل الطابور ويتفرّغ أول ما الحد يتجدد.
           await enqueuePart(env, jobId, partNo, buf, type);
-          return json({ queued: true, jobId, part: partNo, eta: 'أول ما الحد اليومي يتجدد (بعد منتصف الليل UTC)' }, 202);
+          return queuedReply(jobId, { jobId, part: partNo });
         }
         const data = { text: tr.text };
         let newSid = sid;
@@ -525,6 +549,8 @@ export default {
         });
         if (!res.ok) {
           const t = await res.text();
+          const qid = await enqueueReq(env, 'ask', { question, transcript, history }, 'groq_' + res.status, device);
+          if (qid) return queuedReply(qid, { detail: '' });
           return json({ error: 'مش قادر أجاوب دلوقتي (' + res.status + '). جرّب تاني.', detail: t.slice(0, 200) }, res.status === 429 ? 429 : 502);
         }
         const out = await res.json();
@@ -683,7 +709,32 @@ export default {
       }
       if (url.pathname === '/queue') {
         const id = String(url.searchParams.get('id') || '').trim().slice(0, 60);
-        if (!id) return json({ error: 'مفيش رقم طابور.' }, 400);
+        if (!id) {
+          // مراجعة الطابور من برّه: كل الطلبات المستنية، والأقدم من ٢٤ ساعة عليها علامة stale.
+          let keys = [];
+          try { const listed = await env.COUNTER.list({ prefix: 'rqidx:', limit: 200 }); keys = listed.keys || []; } catch (e) { keys = []; }
+          const now = Date.now();
+          const items = [];
+          for (const k of keys) {
+            let it = null;
+            try { const raw = await env.COUNTER.get(k.name); it = raw ? JSON.parse(raw) : null; } catch (e) { it = null; }
+            if (!it || !it.id) continue;
+            const ts = Number(it.ts || 0) || Number(String(k.name).split(':')[1] || 0);
+            const ageH = Math.round(((now - ts) / 3600000) * 10) / 10;
+            items.push({ id: it.id, kind: it.kind || '', ts, ageHours: ageH, stale: ageH >= QUEUE_STALE_H, reason: it.reason || '' });
+          }
+          items.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+          return json({ count: items.length, overdue: items.filter((x) => x.stale).length, items });
+        }
+        const rqRaw = await cacheGetText(env, 'rq:' + id);
+        if (rqRaw) {
+          // تفاصيل طلب متأخر: محتاج مفتاح الطابور، مش مكشوف للعامة.
+          const qk = String(url.searchParams.get('k') || '');
+          if (!env.QUEUE_KEY || qk !== env.QUEUE_KEY) return json({ error: 'التفاصيل دي محمية.' }, 403);
+          let it = null;
+          try { it = JSON.parse(rqRaw); } catch (e) { it = null; }
+          return json({ state: 'queued', item: it });
+        }
         let job = null;
         try { const raw = await env.COUNTER.get('qjob:' + id); job = raw ? JSON.parse(raw) : null; } catch (e) { job = null; }
         if (!job) return json({ state: 'unknown' });
@@ -1020,7 +1071,11 @@ export default {
           const m = raw.match(/\{[\s\S]*\}/);
           if (m) { try { data = JSON.parse(m[0]); } catch (e2) { /* ignore */ } }
         }
-        if (!data) return json({ error: 'التحليل رجع رد مش مفهوم. جرّب تاني.' }, 502);
+        if (!data) {
+          const qid = await enqueueReq(env, 'analyze', { transcript: text.slice(0, 120000) }, 'bad_model_output', body.device || req.headers.get('x-device'));
+          if (qid) return queuedReply(qid);
+          return json({ error: 'التحليل رجع رد مش مفهوم. جرّب تاني.' }, 502);
+        }
         return json({
           repeated: Array.isArray(data.repeated) ? data.repeated.slice(0, 20) : [],
           topics: Array.isArray(data.topics) ? data.topics.slice(0, 20) : [],
@@ -1144,6 +1199,8 @@ export default {
         });
         if (!res.ok) {
           const t = await res.text();
+          const qid = await enqueueReq(env, 'analyze', { transcript: text.slice(0, 120000) }, 'groq_' + res.status, body.device || req.headers.get('x-device'));
+          if (qid) return queuedReply(qid, { detail: '' });
           return json({ error: 'التحليل وقع (' + res.status + '). جرّب تاني.', detail: t.slice(0, 300) }, res.status === 429 ? 429 : 502);
         }
         const out = await res.json();

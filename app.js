@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.30.0';
+const APP_VERSION = '0.31.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -628,6 +628,12 @@ async function transcribe(blob, lec) {
             state.upload.pct = Math.round(pr * 100);
             renderUpload();
         });
+        if (out && out.queued) {
+            const qe = new Error(out.message || 'طلبك في الطابور، جاهز خلال ساعات.');
+            qe.queued = true;
+            qe.jobId = out.jobId || out.queueId || '';
+            throw qe;
+        }
         text = out.text || '';
     }
     if (!text) throw new Error('التفريغ رجع فاضي. جرّب تسجيل أوضح.');
@@ -724,6 +730,12 @@ async function analyzeText(transcript, slides) {
     const hit = await cacheGet('an:' + ck);
     if (hit && hit.summary) return hit;
     const out = await callApi('/analyze', { transcript: payload });
+    if (out && out.queued) {
+        const qe = new Error(out.message || 'طلبك في الطابور، جاهز خلال ساعات.');
+        qe.queued = true;
+        qe.queueId = out.queueId || '';
+        throw qe;
+    }
     const d = out.data;
     if (d && d.summary) cachePut('an:' + ck, d);
     if (!d || !d.summary) throw new Error('الصوت مش واضح كفاية. سجّل تاني في مكان أهدى أو قرّب الموبايل من الدكتور.');
@@ -885,10 +897,11 @@ async function processLecture(id, opts) {
     } catch (err) {
         if (err && err.queued) {
             lec.status = 'queued';
-            lec.qjob = err.jobId || lec.qjob;
+            lec.qjob = err.jobId || lec.qjob || '';
+            lec.qmsg = err.message || 'طلبك في الطابور، جاهز خلال ساعات.';
             lec.error = '';
             saveLectures();
-            pollQueue(lec);
+            if (lec.qjob) pollQueue(lec); else render();
             return;
         }
         // لو الأجزاء اللي خلصت متسجلة، الحالة بتبقى «رفع ناقص» عشان يكمّل من مكانه.
@@ -1521,11 +1534,11 @@ function viewLecture(lec) {
         body = `<div class="card sand">
             <div class="col" style="gap:8px">
                 <span class="bold">محاضرتك في الطابور</span>
-                <span class="small muted">الحد المجاني للتفريغ خلص النهارده. محاضرتك محفوظة عندنا وهتتفّرغ لوحدها أول ما الحد يتجدد — مش محتاج تعمل حاجة، وتقدر تقفل التطبيق.</span>
+                <span class="small muted">${esc(lec.qmsg || 'الحد المجاني للتفريغ خلص النهارده. محاضرتك محفوظة عندنا وهتتفّرغ لوحدها أول ما الحد يتجدد — مش محتاج تعمل حاجة، وتقدر تقفل التطبيق.')}</span>
                 ${total ? `<div class="progress" style="margin-top:4px"><i style="width:${Math.max(4, Math.round((done / total) * 100))}%"></i></div>
                 <span class="small muted">خلص ${done} من ${total} جزء</span>` : '<span class="small muted">هنبدأ فيها أول ما الحد يتجدد.</span>'}
                 <span class="small" style="color:#0E7C6B">التقدير: خلال ساعات، على حسب الطابور.</span>
-                <button class="btn small ghost" data-action="queue-check" data-id="${lec.id}">اتأكد دلوقتي</button>
+                ${lec.qjob ? `<button class="btn small ghost" data-action="queue-check" data-id="${lec.id}">اتأكد دلوقتي</button>` : ''}
             </div>
         </div>`;
     } else if (lec.status === 'paused') {
