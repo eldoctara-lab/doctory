@@ -222,5 +222,5 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 .summary, .point .term, .point .exp, .flashcard .q, .flashcard .a, .why,
 .cmp th, .cmp td, .card .bold, .opt, .sheet-sec > div {
   direction: ltr;
-  unicode-bidi: plaintext;
+  text-align: left;
 }
