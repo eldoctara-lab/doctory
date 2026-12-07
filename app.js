@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.3';
+const APP_VERSION = '0.16.4';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -428,10 +428,123 @@ async function refreshQuota() {
     if (q) { state.quota = q; render(); }
 }
 
+function renderUpload() {
+    const u = state.upload || { pct: 0, stage: '' };
+    const bar = document.getElementById('up-bar');
+    const txt = document.getElementById('up-txt');
+    if (bar) bar.style.width = Math.max(3, Math.min(100, u.pct || 0)) + '%';
+    if (txt) txt.textContent = (u.stage || '') + (u.parts ? ' · جزء ' + (u.part || 1) + ' من ' + u.parts : '') + (u.pct ? ' · ' + u.pct + '%' : '');
+}
+
+/* رفع بالقطع مع نسبة تقدّم حقيقية */
+function xhrUpload(blob, mime, sid, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', API_BASE + '/transcribe', true);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('X-Device', deviceId());
+        xhr.setRequestHeader('X-Mime', mime);
+        if (sid) xhr.setRequestHeader('X-Sid', sid);
+        xhr.timeout = 240000;
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+        xhr.onload = () => {
+            let j = null;
+            try { j = JSON.parse(xhr.responseText); } catch (e) { j = null; }
+            if (xhr.status >= 200 && xhr.status < 300 && j) resolve(j);
+            else if (xhr.status === 413) reject(new Error('الجزء اللي بيرفع كبير على السيرفر. جرّب ملف أصغر.'));
+            else reject(new Error(apiError(xhr.status, j && j.error)));
+        };
+        xhr.onerror = () => reject(new Error('الرفع قطع. اتأكد من النت وجرّب تاني.'));
+        xhr.ontimeout = () => reject(new Error('الرفع خد وقت أطول من اللازم. جرّب على نت أقوى أو ارفع الملف جزئين.'));
+        xhr.send(blob);
+    });
+}
+
+function wavBlob(audioBuffer) {
+    const ch = audioBuffer.getChannelData(0);
+    const len = ch.length;
+    const ab = new ArrayBuffer(44 + len * 2);
+    const v = new DataView(ab);
+    const wr = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    wr(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    wr(36, 'data'); v.setUint32(40, len * 2, true);
+    let o = 44;
+    for (let i = 0; i < len; i++) {
+        const x = Math.max(-1, Math.min(1, ch[i]));
+        v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+        o += 2;
+    }
+    return new Blob([ab], { type: 'audio/wav' });
+}
+
+async function sliceToWav(buf, start, dur) {
+    const rate = 16000;
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dur * rate)), rate);
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.connect(off.destination);
+    src.start(0, start, dur);
+    const rendered = await off.startRendering();
+    return wavBlob(rendered);
+}
+
+/* الملفات الكبيرة: بنقسّمها ٥ دقايق ونفرّغها جزء ورا جزء */
+async function transcribeInParts(blob) {
+    state.upload = { pct: 2, stage: 'بجهّز الصوت', parts: 0, part: 0 };
+    render();
+    let buf = null;
+    try {
+        const ab = await blob.arrayBuffer();
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new Ctx();
+        buf = await ctx.decodeAudioData(ab);
+        try { await ctx.close(); } catch (e) { /* ignore */ }
+    } catch (e) {
+        throw new Error('مش قادر أقرأ الملف ده على الموبايل (ممكن يكون كبير أوي أو صيغة مش مدعومة). سجّل المحاضرة من التطبيق، أو قسّم الملف جزئين.');
+    }
+    const SLICE = 300;
+    const parts = Math.max(1, Math.ceil(buf.duration / SLICE));
+    state.upload = { pct: 5, stage: 'بفرّغ الصوت', parts, part: 1 };
+    render();
+    let text = '';
+    let sid = '';
+    for (let i = 0; i < parts; i++) {
+        const start = i * SLICE;
+        const dur = Math.min(SLICE, buf.duration - start);
+        const wav = await sliceToWav(buf, start, dur);
+        state.upload.part = i + 1;
+        renderUpload();
+        const out = await xhrUpload(wav, 'audio/wav', sid, (pr) => {
+            state.upload.pct = Math.round(((i + pr) / parts) * 100);
+            renderUpload();
+        });
+        if (out.sid) sid = out.sid;
+        if (out.text) text += (text ? '\n' : '') + out.text.trim();
+    }
+    return text;
+}
+
 async function transcribe(blob) {
-    const out = await callApi('/transcribe', blob, blob.type || 'audio/webm');
-    if (!out.text) throw new Error('التفريغ رجع فاضي. جرّب تسجيل أوضح.');
-    return out.text;
+    const MAX_ONE = 18 * 1024 * 1024;
+    if (blob.size > 150 * 1024 * 1024) {
+        throw new Error('الملف كبير أوي (أكتر من ١٥٠ ميجا). قسّمه جزئين أو سجّل من التطبيق.');
+    }
+    let text = '';
+    if (blob.size > MAX_ONE) {
+        text = await transcribeInParts(blob);
+    } else {
+        state.upload = { pct: 0, stage: 'بيرفع الصوت', parts: 0, part: 0 };
+        render();
+        const out = await xhrUpload(blob, blob.type || 'audio/webm', '', (pr) => {
+            state.upload.pct = Math.round(pr * 100);
+            renderUpload();
+        });
+        text = out.text || '';
+    }
+    if (!text) throw new Error('التفريغ رجع فاضي. جرّب تسجيل أوضح.');
+    return text;
 }
 
 async function analyzeText(transcript) {
@@ -541,12 +654,15 @@ async function processLecture(id) {
     if (!lec) return;
     lec.status = 'processing';
     lec.error = '';
+    state.upload = { pct: 0, stage: 'بجهّز الملف', parts: 0, part: 0 };
     saveLectures();
     render();
     try {
         const blob = await idbGet(id);
         if (!blob) throw new Error('ملف التسجيل مش موجود على الجهاز.');
         const text = await transcribe(blob);
+        state.upload = { pct: 96, stage: 'بيحلّل المحاضرة', parts: 0, part: 0 };
+        render();
         const data = await analyzeText(text);
         if (!data.transcript) data.transcript = text;
         lec.data = data;
@@ -926,9 +1042,11 @@ function viewLecture(lec) {
             </div>
         </div>`;
     } else if (lec.status === 'processing') {
+        const up = state.upload || { pct: 5, stage: 'بيفرّغ المحاضرة' };
         body = `<div class="card sand"><div class="row"><span class="bold">بيفرّغ ويحلّل المحاضرة…</span><span class="spinner"></span></div>
-            <p class="small muted" style="margin:8px 0 0">ممكن ياخد من دقيقة لـ ٣ دقايق حسب طول المحاضرة.</p>
-            <div class="progress" style="margin-top:12px"><i style="width:60%"></i></div></div>`;
+            <p class="small muted" style="margin:8px 0 0">ممكن ياخد من دقيقة لـ ٣ دقايق حسب طول المحاضرة. سيب الشاشة مفتوحة.</p>
+            <div class="progress" style="margin-top:12px"><i id="up-bar" style="width:${Math.max(3, Math.min(100, up.pct || 3))}%"></i></div>
+            <div class="small muted" id="up-txt" style="margin-top:6px">${esc((up.stage || '') + (up.parts ? ' · جزء ' + (up.part || 1) + ' من ' + up.parts : '') + (up.pct ? ' · ' + up.pct + '%' : ''))}</div></div>`;
     } else if (lec.status === 'error') {
         body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)">
             <div class="col" style="gap:8px">
