@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.8.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -526,6 +526,7 @@ async function processFile(file) {
 
 const ICONS = {
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4l8 7.2V20h-5.6v-5.4h-4.8V20H4z"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.2c2.6-.9 5.2-.9 8 0v14c-2.8-.9-5.4-.9-8 0z"/><path d="M20 5.2c-2.6-.9-5.2-.9-8 0v14c2.8-.9 5.4-.9 8 0z"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/></svg>',
     user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.6" r="3.1"/><path d="M5.6 19.4c1.3-3.3 3.6-4.9 6.4-4.9s5.1 1.6 6.4 4.9"/></svg>',
 };
@@ -540,6 +541,7 @@ function topbar(title, backTo) {
 function bottomNav(active) {
     return `<nav class="bottom-nav">
         <button class="${active === 'home' ? 'active' : ''}" data-action="nav" data-to="home">${ICONS.home}<span>النهارده</span></button>
+        <button class="${active === 'library' ? 'active' : ''}" data-action="nav" data-to="library">${ICONS.book}<span>المكتبة</span></button>
         <button class="${active === 'search' ? 'active' : ''}" data-action="nav" data-to="search">${ICONS.search}<span>بحث</span></button>
         <button class="${active === 'settings' ? 'active' : ''}" data-action="nav" data-to="settings">${ICONS.user}<span>حسابي</span></button>
     </nav>`;
@@ -832,6 +834,34 @@ function searchIndex() {
     return out;
 }
 
+function viewLibrary() {
+    const ready = state.lectures.filter((l) => l.status === 'ready');
+    const groups = {};
+    ready.forEach((l) => {
+        const key = (l.subject || 'من غير مادة').trim() || 'من غير مادة';
+        (groups[key] = groups[key] || []).push(l);
+    });
+    const keys = Object.keys(groups);
+    const blocks = keys.map((k) => `
+        <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">${rich(k)}</span><span class="small muted">${groups[k].length} محاضرة</span></div>
+        ${groups[k].map((l) => `
+            <button class="card lecture-item" data-action="open" data-id="${l.id}" style="margin-bottom:8px;width:100%">
+                <span class="col">
+                    <span class="name">${rich(l.title)}</span>
+                    <span class="small muted">${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)} · ${(l.data && l.data.key_points ? l.data.key_points.length : 0)} نقطة</span>
+                </span>
+                ${statusPill(l)}
+            </button>`).join('')}
+    `).join('');
+    return `${topbar('المكتبة', 'home')}
+    <div class="screen">
+        <h1 class="title">مكتبتك</h1>
+        <p class="sub">كل محاضراتك مرتبة بالمادة. دوس على أي محاضرة تفتحها.</p>
+        ${ready.length ? blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
+    </div>
+    ${bottomNav('library')}`;
+}
+
 function viewSearch() {
     const q = (state.ui.search || '').trim();
     const low = (t) => String(t).toLowerCase();
@@ -942,6 +972,7 @@ function render() {
     if (r.name === 'record' && state.rec) html = viewRecord();
     else if (r.name === 'settings') html = viewSettings();
     else if (r.name === 'search') html = viewSearch();
+    else if (r.name === 'library') html = viewLibrary();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -1154,6 +1185,7 @@ function routeFromHash() {
     }
     if (parts[0] === 'settings') return { name: 'settings', id: null, tab: 'summary' };
     if (parts[0] === 'search') return { name: 'search', id: null, tab: 'summary' };
+    if (parts[0] === 'library') return { name: 'library', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
