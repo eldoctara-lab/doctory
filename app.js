@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.14';
+const APP_VERSION = '0.16.15';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2018,8 +2018,14 @@ function drawSlide(ctx2d, W, H, slide, idx, total) {
     ctx2d.fillRect(0, 0, W, H);
     ctx2d.fillStyle = '#0E7C6B';
     ctx2d.fillRect(0, 0, W, 14);
-    ctx2d.direction = 'rtl';
-    ctx2d.textAlign = 'right';
+    // اتجاه الشريحة على حسب لغة المحتوى: إنجليزي = شمال، عربي = يمين.
+    const bodyText = String(slide.title || '') + ' ' + (slide.lines || []).join(' ');
+    const arCount = (bodyText.match(/[\u0600-\u06FF]/g) || []).length;
+    const laCount = (bodyText.match(/[A-Za-z]/g) || []).length;
+    const ltr = laCount > arCount;
+    ctx2d.direction = ltr ? 'ltr' : 'rtl';
+    ctx2d.textAlign = ltr ? 'left' : 'right';
+    const edgeX = ltr ? 60 : W - 60;
     ctx2d.fillStyle = '#12211F';
     ctx2d.font = 'bold 44px Cairo, system-ui, sans-serif';
     const wrap = (text, maxW, font, color, startY, lh) => {
@@ -2031,12 +2037,12 @@ function drawSlide(ctx2d, W, H, slide, idx, total) {
         words.forEach((w) => {
             const test = line ? line + ' ' + w : w;
             if (ctx2d.measureText(test).width > maxW && line) {
-                ctx2d.fillText(line, W - 60, y);
+                ctx2d.fillText(line, edgeX, y);
                 y += lh;
                 line = w;
             } else line = test;
         });
-        if (line) { ctx2d.fillText(line, W - 60, y); y += lh; }
+        if (line) { ctx2d.fillText(line, edgeX, y); y += lh; }
         return y;
     };
     let y = 150;
