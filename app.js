@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -90,6 +90,7 @@ const state = {
     rec: null,
     plan: { examDate: '', done: {} },
     term: null,
+    shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', subject: '' },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
@@ -741,6 +742,15 @@ function viewLecture(lec) {
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
                 <button class="btn small ghost" data-action="share-lecture" data-id="${lec.id}">شاركها مع كليتك</button>
             </div>
+            ${state.ui.shareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
+                <div class="col" style="gap:8px">
+                    <span class="small">المحاضرة هتتشال على السيرفر وتظهر لكل الطلبة اللي يكتبوا نفس الكلية (${rich(state.settings.faculty || 'لسه مش محددة')}) والمادة (${rich(lec.subject || 'لسه مش محددة')}).</span>
+                    <div class="row" style="gap:8px">
+                        <button class="btn small" data-action="share-do" data-id="${lec.id}">انشر</button>
+                        <button class="btn small ghost" data-action="share-cancel">إلغاء</button>
+                    </div>
+                </div>
+            </div>` : ''}
             <div class="card row">
                 <span class="col"><span class="bold" style="font-size:13px">من المحاضرة دي</span><span class="small muted">جاهزة للمذاكرة</span></span>
                 <span class="row" style="gap:8px">
@@ -1171,15 +1181,30 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'share-lecture') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (!lec || !lec.data) { toast('مفيش محاضرة تتنشر.'); return; }
-        const college = (state.settings.faculty || window.prompt('اكتب اسم كليتك (مثلاً كلية الصيدلة - جامعة الدلتا)', '') || '').trim();
-        if (!college) return;
-        const subject = (lec.subject || window.prompt('اكتب اسم المادة (مثلاً Pharmacology 2)', '') || '').trim();
-        if (!subject) return;
-        if (!window.confirm('المحاضرة هتتشال على السيرفر وتظهر لكل الطلبة اللي يكتبوا نفس الكلية والمادة. تحب تنشرها؟')) return;
-        state.settings.faculty = college;
-        saveSettings();
+        if (!state.settings.faculty) {
+            const college = (window.prompt('اكتب اسم كليتك (مثلاً كلية الصيدلة - جامعة الدلتا)', '') || '').trim();
+            if (!college) return;
+            state.settings.faculty = college;
+            saveSettings();
+        }
+        if (!lec.subject) {
+            const subject = (window.prompt('اكتب اسم المادة (مثلاً Pharmacology 2)', '') || '').trim();
+            if (!subject) return;
+            lec.subject = subject;
+            saveLectures();
+        }
+        state.ui.shareConfirm = lec.id;
+        render();
+    } else if (a === 'share-cancel') {
+        state.ui.shareConfirm = null;
+        render();
+    } else if (a === 'share-do') {
+        const lec = state.lectures.find((l) => l.id === btn.dataset.id);
+        if (!lec || !lec.data) return;
+        state.ui.shareConfirm = null;
+        render();
         try {
-            await callApi('/share', { college, subject, title: lec.title, data: lec.data });
+            await callApi('/share', { college: state.settings.faculty, subject: lec.subject, title: lec.title, data: lec.data });
             toast('اتنشرت في مكتبة كليتك');
         } catch (err) {
             toast((err && err.message) || 'مش قادر أنشر دلوقتي.');
