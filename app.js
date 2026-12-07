@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.16.5';
+const APP_VERSION = '0.16.6';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1069,6 +1069,7 @@ function viewLecture(lec) {
             ${state.ui.shareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
                 <div class="col" style="gap:10px">
                     <span class="bold" style="font-size:13.5px">اللي هيتبعت للسيرفر بالظبط</span>
+                    <input id="shareSubject" value="${esc(lec.subject || '')}" placeholder="اسم المادة (مثلاً Pharmacology 2)" style="border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;background:#fff" />
                     <div class="col" style="gap:4px">
                         <span class="small">• العنوان: ${rich(lec.title || '')}</span>
                         <span class="small">• الملخص (${String((d && d.summary) || '').length} حرف)</span>
@@ -1949,12 +1950,6 @@ document.addEventListener('click', async (e) => {
             render();
             return;
         }
-        if (!lec.subject) {
-            const subject = (window.prompt('اكتب اسم المادة (مثلاً Pharmacology 2)', '') || '').trim();
-            if (!subject) return;
-            lec.subject = subject;
-            saveLectures();
-        }
         state.ui.shareConfirm = lec.id;
         render();
     } else if (a === 'share-cancel') {
@@ -1966,7 +1961,12 @@ document.addEventListener('click', async (e) => {
         state.ui.shareConfirm = null;
         render();
         try {
-            const full = lec.data || {};
+            const subjEl = document.getElementById('shareSubject');
+        const subject = ((subjEl && subjEl.value) || lec.subject || '').trim();
+        if (!subject) { toast('اكتب اسم المادة الأول.'); state.ui.shareConfirm = lec.id; render(); return; }
+        lec.subject = subject;
+        saveLectures();
+        const full = lec.data || {};
             const shareData = {
                 title: lec.title || '',
                 summary: String(full.summary || ''),
