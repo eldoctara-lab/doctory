@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.14.5';
+const APP_VERSION = '0.15.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -899,32 +899,34 @@ function viewLecture(lec) {
         if (!pts.length) {
             body = '<div class="empty">مفيش نقاط كفاية لعمل خريطة. راجع المحاضرة الأول.</div>';
         } else {
-            const W = 820, H = 760, cx = W / 2, cy = H / 2;
-            const branches = pts.map((p, i) => {
-                const ang = (Math.PI * 2 * i) / pts.length - Math.PI / 2;
-                const bx = cx + Math.cos(ang) * 235;
-                const by = cy + Math.sin(ang) * 205;
-                const words = String(p.explanation || '').split(/\s+/).filter(Boolean);
-                return { ang, bx, by, term: p.term || ('نقطة ' + (i + 1)), sub: words.slice(0, 8).join(' ') };
+            const NR = 76, RX = 215, RY = 175;
+            const W = RX * 2 + NR * 2 + 40, H = RY * 2 + NR * 2 + 40;
+            const cx = W / 2, cy = H / 2;
+            const shortTerm = (t) => {
+                const w = String(t || '').split(/\s+/).filter(Boolean);
+                return w.slice(0, 4).join(' ');
+            };
+            const branches = pts.map((p, i2) => {
+                const ang = (Math.PI * 2 * i2) / pts.length - Math.PI / 2;
+                return { i: i2, bx: cx + Math.cos(ang) * RX, by: cy + Math.sin(ang) * RY, term: shortTerm(p.term) || ('نقطة ' + (i2 + 1)) };
             });
             const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#9CC9BF" stroke-width="3" />`).join('');
-            const leafEdges = '';
-            const nodes = branches.map((b) => `<circle cx="${b.bx}" cy="${b.by}" r="92" fill="#F4EFE3" stroke="#D9CBB2" stroke-width="2" />
-                ${svgLines(wrapText(b.term, 16, 2), b.bx, b.by - 26, 20, 17, 700, '#1F2A28')}
-                ${svgLines(wrapText(b.sub, 18, 3), b.bx, b.by + 20, 18, 14, 400, '#4A5A57')}`).join('');
+            const nodes = branches.map((b) => `<g data-action="map-node" data-i="${b.i}" style="cursor:pointer">
+                <circle cx="${b.bx}" cy="${b.by}" r="${NR}" fill="#F4EFE3" stroke="#D9CBB2" stroke-width="2" />
+                ${svgLines(wrapText(b.term, 13, 2), b.bx, b.by - 8, 22, 17, 700, '#1F2A28')}
+            </g>`).join('');
             const sc = state.ui.mapScale || 1;
-            body = `<div class="card" style="padding:8px;overflow:auto;max-height:62vh;-webkit-overflow-scrolling:touch">
-                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:${Math.round(W * (state.ui.mapScale || 1) * 0.55)}px;max-width:none;height:auto">
+            body = `<div class="card" style="padding:10px;overflow:auto;max-height:66vh;-webkit-overflow-scrolling:touch">
+                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:${Math.round(100 * sc)}%;max-width:none;height:auto">
                     <rect width="${W}" height="${H}" fill="#FFFFFF" />
-                    <g transform="translate(${cx} ${cy}) scale(${sc}) translate(${-cx} ${-cy})">
-                        ${edges}${leafEdges}
-                        <circle cx="${cx}" cy="${cy}" r="92" fill="#0E7C6B" />
-                        ${svgLines(wrapText(lec.title || 'المحاضرة', 14, 3), cx, cy - 10, 22, 19, 700, '#fff')}
-                        ${nodes}
-                    </g>
+                    ${edges}
+                    <circle cx="${cx}" cy="${cy}" r="86" fill="#0E7C6B" />
+                    ${svgLines(wrapText(lec.title || 'المحاضرة', 12, 3), cx, cy - 12, 22, 18, 700, '#fff')}
+                    ${nodes}
                 </svg>
             </div>
-            <div class="row" style="gap:8px;margin-top:10px">
+            <p class="hint" style="text-align:center;margin:8px 2px 0">دوس على أي دايرة تشوف شرح النقطة.</p>
+            <div class="row" style="gap:8px;margin-top:8px">
                 <button class="btn small ghost" data-action="map-in">تكبير +</button>
                 <button class="btn small ghost" data-action="map-out">تصغير −</button>
                 <button class="btn small" data-action="map-save">صوّر الماب</button>
@@ -1777,9 +1779,16 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'exam-run') {
         await processExam(state.exam.file);
+    } else if (a === 'map-node') {
+        const lecM = state.lectures.find((l) => l.id === state.route.id);
+        const ptsM = ((lecM && lecM.data && lecM.data.key_points) || []);
+        const p = ptsM[parseInt(btn.dataset.i, 10)] || null;
+        if (!p) return;
+        state.ui.term = { term: p.term || 'نقطة', meaning: p.explanation || '', loading: false };
+        render();
     } else if (a === 'map-in' || a === 'map-out') {
         const cur = state.ui.mapScale || 1;
-        state.ui.mapScale = Math.max(0.6, Math.min(2.2, cur + (a === 'map-in' ? 0.25 : -0.25)));
+        state.ui.mapScale = Math.max(0.8, Math.min(2.4, cur + (a === 'map-in' ? 0.2 : -0.2)));
         render();
     } else if (a === 'map-save') {
         saveMindMap();
