@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.18.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -178,6 +178,7 @@ function loadLectures() {
         }
     });
     if (recovered) saveLectures();
+    state.lectures.filter((l) => l && l.status === 'queued' && l.qjob).forEach((l) => pollQueue(l));
     if (!state.lectures.length) state.lectures = [demoLecture()];
     state.lectures.sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -468,7 +469,7 @@ function renderUpload() {
 }
 
 /* رفع بالقطع مع نسبة تقدّم حقيقية */
-function xhrUpload(blob, mime, sid, onProgress) {
+function xhrUpload(blob, mime, sid, onProgress, jobId, partNo) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', API_BASE + '/transcribe', true);
@@ -476,6 +477,8 @@ function xhrUpload(blob, mime, sid, onProgress) {
         xhr.setRequestHeader('X-Device', deviceId());
         xhr.setRequestHeader('X-Mime', mime);
         if (sid) xhr.setRequestHeader('X-Sid', sid);
+        if (jobId) xhr.setRequestHeader('X-Job', jobId);
+        if (partNo) xhr.setRequestHeader('X-Part', String(partNo));
         xhr.timeout = 150000; // أقصى وقت للجزء الواحد — بعد كده بنقول للطالب بصراحة بدل ما يفضل معلق
         xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
         xhr.onload = () => {
@@ -540,6 +543,7 @@ async function transcribeInParts(blob, lec) {
     const parts = Math.max(1, Math.ceil(buf.duration / SLICE));
     // استكمال: لو الأجزاء اللي فاتت محفوظة على المحاضرة، بنبدأ من اللي بعدها.
     const saved = (lec && lec.up && lec.up.parts === parts && lec.up.part > 0) ? lec.up : null;
+    const jobId = (saved && saved.job) || ('job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     let text = saved ? (saved.text || '') : '';
     let sid = saved ? (saved.sid || '') : '';
     const firstPart = saved ? Math.min(saved.part, parts) : 0;
@@ -557,19 +561,26 @@ async function transcribeInParts(blob, lec) {
         };
         let out = null;
         try {
-            out = await xhrUpload(wav, 'audio/wav', sid, onPr);
+            out = await xhrUpload(wav, 'audio/wav', sid, onPr, jobId, i);
         } catch (e1) {
             // محاولة تانية للجزء نفسه قبل ما نقول للطالب إن الرفع فشل
             state.upload.stage = 'بيعيد الجزء ' + (i + 1);
             renderUpload();
             await new Promise((r) => setTimeout(r, 2000));
-            out = await xhrUpload(wav, 'audio/wav', sid, onPr);
+            out = await xhrUpload(wav, 'audio/wav', sid, onPr, jobId, i);
+        }
+        if (out.queued) {
+            if (lec) { lec.qjob = out.jobId || jobId; lec.up = { sid, job: jobId, part: i, parts, text, at: Date.now() }; saveLectures(); }
+            const qe = new Error('queued');
+            qe.queued = true;
+            qe.jobId = out.jobId || jobId;
+            throw qe;
         }
         if (out.sid) sid = out.sid;
         if (out.text) text += (text ? '\n' : '') + out.text.trim();
         // بنحفظ بعد كل جزء: لو الصفحة اتقفلت هنا، بنكمّل من اللي بعده.
         if (lec) {
-            lec.up = { sid, part: i + 1, parts, text, at: Date.now() };
+            lec.up = { sid, job: jobId, part: i + 1, parts, text, at: Date.now() };
             saveLectures();
         }
     }
@@ -596,6 +607,55 @@ async function transcribe(blob, lec) {
     }
     if (!text) throw new Error('التفريغ رجع فاضي. جرّب تسجيل أوضح.');
     return text;
+}
+
+const queueTimers = {};
+async function pollQueue(lec) {
+    if (!lec || !lec.qjob) return;
+    if (queueTimers[lec.id]) return;
+    const tick = async () => {
+        let st = null;
+        try {
+            const r = await fetch(API_BASE + '/queue?id=' + encodeURIComponent(lec.qjob));
+            st = await r.json();
+        } catch (e) { st = null; }
+        if (st && st.state === 'ready' && st.text) {
+            clearInterval(queueTimers[lec.id]);
+            delete queueTimers[lec.id];
+            lec.qparts = null;
+            try {
+                state.upload = { busy: true, pct: 97, stage: 'بيحلّل المحاضرة', parts: 0, part: 0 };
+                render();
+                const data = await analyzeText(st.text);
+                if (!data.transcript) data.transcript = st.text;
+                lec.data = data;
+                lec.title = data.title || lec.title;
+                lec.status = 'ready';
+                lec.up = null;
+                saveLectures();
+                render();
+                toast('محاضرتك خرجت من الطابور وجهزت');
+            } catch (e) {
+                lec.status = 'error';
+                lec.error = (e && e.message) || 'حصل خطأ بعد الطابور.';
+                saveLectures();
+                render();
+            } finally {
+                state.upload = { busy: false, pct: 0, stage: '', parts: 0, part: 0 };
+                render();
+            }
+            return;
+        }
+        if (st && typeof st.done === 'number' && st.parts) {
+            lec.qdone = st.done;
+            lec.qparts = st.parts;
+            saveLectures();
+            if (state.route.name === 'lecture' && state.route.id === lec.id) render();
+        }
+    };
+    await tick();
+    if (!lec.qjob) return;
+    queueTimers[lec.id] = setInterval(tick, 30000);
 }
 
 async function analyzeText(transcript) {
@@ -743,6 +803,14 @@ async function processLecture(id, opts) {
         toast('المحاضرة جاهزة');
         refreshQuota();
     } catch (err) {
+        if (err && err.queued) {
+            lec.status = 'queued';
+            lec.qjob = err.jobId || lec.qjob;
+            lec.error = '';
+            saveLectures();
+            pollQueue(lec);
+            return;
+        }
         // لو الأجزاء اللي خلصت متسجلة، الحالة بتبقى «رفع ناقص» عشان يكمّل من مكانه.
         if (lec.up && lec.up.part > 0 && lec.up.part < lec.up.parts) {
             lec.status = 'paused';
@@ -884,6 +952,7 @@ function statusPill(lec) {
     if (lec.status === 'ready') return '<span class="pill">جاهزة</span>';
     if (lec.status === 'processing') return '<span class="pill amber">بيتفّرغ…</span>';
     if (lec.status === 'paused') return '<span class="pill amber">رفع ناقص</span>';
+    if (lec.status === 'queued') return '<span class="pill amber">في الطابور</span>';
     if (lec.status === 'needs-key') return '<span class="pill grey">مستنية</span>';
     if (lec.status === 'error') return '<span class="pill red">في مشكلة</span>';
     return '<span class="pill grey">لسه</span>';
@@ -1128,6 +1197,18 @@ function viewLecture(lec) {
             <p class="small muted" style="margin:8px 0 0">ممكن ياخد من دقيقة لـ ٣ دقايق حسب طول المحاضرة. سيب الشاشة مفتوحة.</p>
             <div class="progress" style="margin-top:12px"><i id="up-bar" style="width:${Math.max(3, Math.min(100, up.pct || 3))}%"></i></div>
             <div class="small muted" id="up-txt" style="margin-top:6px">${esc((up.stage || '') + (up.parts ? ' · جزء ' + (up.part || 1) + ' من ' + up.parts : '') + (up.pct ? ' · ' + up.pct + '%' : ''))}</div></div>`;
+    } else if (lec.status === 'queued') {
+        const done = lec.qdone || 0, total = lec.qparts || 0;
+        body = `<div class="card sand">
+            <div class="col" style="gap:8px">
+                <span class="bold">محاضرتك في الطابور</span>
+                <span class="small muted">الحد المجاني للتفريغ خلص النهارده. محاضرتك محفوظة عندنا وهتتفّرغ لوحدها أول ما الحد يتجدد — مش محتاج تعمل حاجة، وتقدر تقفل التطبيق.</span>
+                ${total ? `<div class="progress" style="margin-top:4px"><i style="width:${Math.max(4, Math.round((done / total) * 100))}%"></i></div>
+                <span class="small muted">خلص ${done} من ${total} جزء</span>` : '<span class="small muted">هنبدأ فيها أول ما الحد يتجدد.</span>'}
+                <span class="small" style="color:#0E7C6B">التقدير: خلال ساعات، على حسب الطابور.</span>
+                <button class="btn small ghost" data-action="queue-check" data-id="${lec.id}">اتأكد دلوقتي</button>
+            </div>
+        </div>`;
     } else if (lec.status === 'paused') {
         const up = lec.up || { part: 0, parts: 0 };
         body = `<div class="card sand">
@@ -2575,6 +2656,9 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'retry') {
         processLecture(btn.dataset.id);
+    } else if (a === 'queue-check') {
+        const lc = state.lectures.find((x) => x.id === btn.dataset.id);
+        if (lc) { await pollQueue(lc); toast('بنشوف الطابور…'); }
     } else if (a === 'resume') {
         processLecture(btn.dataset.id, { resume: true });
     } else if (a === 'save-profile') {
