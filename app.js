@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -90,6 +90,7 @@ const state = {
     rec: null,
     plan: { examDate: '', done: {} },
     term: null,
+    exam: { loading: false, error: '', result: null, name: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
@@ -673,6 +674,13 @@ function viewHome() {
             <button class="btn small" data-action="watch-ad" style="margin-top:10px">اتفرج على إعلان وخد محاضرة زيادة</button>` : ''}
         </div>
 
+        <button class="card row" data-action="nav" data-to="exam" style="width:100%;cursor:pointer;text-align:right;margin-bottom:10px">
+            <span class="col">
+                <span class="bold" style="font-size:13.5px">امتحان قديم</span>
+                <span class="small muted">ارفع امتحان سنة فاتت وشوف المتكرر والمتوقع</span>
+            </span>
+            <span class="btn small ghost">افتح</span>
+        </button>
         <button class="card row" data-action="nav" data-to="plan" style="width:100%;cursor:pointer;text-align:right">
             <span class="col">
                 <span class="bold" style="font-size:13.5px">خطة المذاكرة</span>
@@ -1208,6 +1216,88 @@ function viewCollege() {
     ${bottomNav('library')}`;
 }
 
+async function loadTesseract() {
+    if (window.Tesseract) return window.Tesseract;
+    await new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+        sc.onload = resolve;
+        sc.onerror = () => reject(new Error('مش قادر أحمّل قارئ الصور. جرّب PDF بدل الصورة.'));
+        document.head.appendChild(sc);
+    });
+    return window.Tesseract;
+}
+
+async function processExam(file) {
+    if (!file) return;
+    state.exam = { loading: true, error: '', result: null, name: file.name || 'امتحان' };
+    render();
+    try {
+        let text = '';
+        if ((file.type || '').includes('pdf') || /\.pdf$/i.test(file.name || '')) {
+            const pdfjs = await loadPdfJs();
+            const buf = await file.arrayBuffer();
+            const doc = await pdfjs.getDocument({ data: buf }).promise;
+            const pages = Math.min(doc.numPages, 12);
+            for (let i = 1; i <= pages; i++) {
+                const page = await doc.getPage(i);
+                const tc = await page.getTextContent();
+                text += tc.items.map((it) => it.str).join(' ') + '\n';
+            }
+        } else {
+            const T = await loadTesseract();
+            const url = URL.createObjectURL(file);
+            const out = await T.recognize(url, 'ara+eng');
+            text = (out && out.data && out.data.text) || '';
+            URL.revokeObjectURL(url);
+        }
+        text = text.replace(/\s+/g, ' ').trim();
+        if (text.length < 100) throw new Error('مقدرتش أقرا نص كفاية من الملف. صوّر الورقة أوضح أو ارفع PDF فيه نص.');
+        const out = await callApi('/exam', { text: text.slice(0, 55000) });
+        state.exam = { loading: false, error: '', result: out, name: file.name || 'امتحان' };
+        render();
+        toast('التحليل جاهز');
+    } catch (err) {
+        state.exam = { loading: false, error: (err && err.message) || 'مش قادر أحلل الامتحان دلوقتي.', result: null, name: file.name || '' };
+        render();
+    }
+}
+
+function viewExam() {
+    const ex = state.exam;
+    const r = ex.result;
+    const repeated = r && r.repeated && r.repeated.length ? `<div class="card">
+        <span class="bold" style="font-size:14px">الأسئلة المتكررة</span>
+        <ol class="sheet-list">${r.repeated.map((it) => `<li>${rich(it.q || '')}${it.times > 1 ? ` <span class="pill amber">اتكرر ${it.times} مرة</span>` : ''}</li>`).join('')}</ol>
+    </div>` : '';
+    const topics = r && r.topics && r.topics.length ? `<div class="card">
+        <span class="bold" style="font-size:14px">المواضيع اللي بتيجي كل سنة</span>
+        <ul class="sheet-list">${r.topics.map((t) => `<li><bdi>${rich(t.topic || '')}</bdi> — ${rich(t.why || '')}</li>`).join('')}</ul>
+    </div>` : '';
+    const mock = r && r.mock && r.mock.length ? `<div class="card">
+        <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
+        <ol class="sheet-list">${r.mock.map((q) => `<li>${rich(q.q || '')}<div class="small muted" style="margin-top:2px">${(q.options || []).map((o, oi) => (oi === q.answer_index ? '✔ ' : '') + rich(o)).join(' · ')}</div></li>`).join('')}</ol>
+    </div>` : '';
+    return `${topbar('امتحان قديم', 'home')}
+    <div class="screen">
+        <h1 class="title">امتحان قديم</h1>
+        <p class="sub">ارفع صورة أو PDF لامتحان سنة فاتت، وهقولك الأسئلة المتكررة والمواضيع اللي بتيجي كل سنة، وامتحان تجريبي على نفس النمط.</p>
+        <label class="card row" style="cursor:pointer">
+            <span class="col">
+                <span class="bold" style="font-size:13.5px">${ex.loading ? 'بيقرا ويحلل…' : 'ارفع الامتحان (صورة أو PDF)'}</span>
+                <span class="small muted">${ex.name ? esc(ex.name) : 'صورة من الموبايل أو ملف PDF'}</span>
+            </span>
+            <span class="btn small">اختار</span>
+            <input type="file" accept="application/pdf,.pdf,image/*" data-action="pick-exam" aria-label="ارفع امتحان قديم" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
+        </label>
+        ${ex.error ? `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><span class="small" style="color:var(--red)">${esc(ex.error)}</span></div>` : ''}
+        ${ex.loading ? '<div class="empty">بيقرا الامتحان ويطلّع المتكرر… ممكن ياخد نص دقيقة.</div>' : ''}
+        ${repeated}${topics}${mock}
+        ${r ? '<button class="btn" data-action="print-sheet" style="width:100%;margin-top:6px">اطبع أو خزّن PDF</button>' : ''}
+    </div>
+    ${bottomNav('home')}`;
+}
+
 function viewSearch() {
     const q = (state.ui.search || '').trim();
     const low = (t) => String(t).toLowerCase();
@@ -1320,6 +1410,7 @@ function render() {
     else if (r.name === 'library') html = viewLibrary();
     else if (r.name === 'plan') html = viewPlan();
     else if (r.name === 'college') html = viewCollege();
+    else if (r.name === 'exam') html = viewExam();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -1474,6 +1565,8 @@ document.addEventListener('click', async (e) => {
             toast((err && err.message) || 'مش قادر ألغي المشاركة دلوقتي.');
         }
         render();
+    } else if (a === 'exam-run') {
+        await processExam(state.exam.file);
     } else if (a === 'print-sheet') {
         window.print();
     } else if (a === 'oral-start') {
@@ -1649,6 +1742,8 @@ document.addEventListener('change', async (e) => {
         processFile(t.files[0]);
     } else if (t.dataset && t.dataset.action === 'pick-pdf' && t.files && t.files[0]) {
         processPdf(t.files[0]);
+    } else if (t.dataset && t.dataset.action === 'pick-exam' && t.files && t.files[0]) {
+        processExam(t.files[0]);
     } else if (t.id === 'examdate') {
         state.plan.examDate = t.value;
         savePlan();
@@ -1705,6 +1800,7 @@ function routeFromHash() {
     if (parts[0] === 'library') return { name: 'library', id: null, tab: 'summary' };
     if (parts[0] === 'plan') return { name: 'plan', id: null, tab: 'summary' };
     if (parts[0] === 'college') return { name: 'college', id: null, tab: 'summary' };
+    if (parts[0] === 'exam') return { name: 'exam', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
