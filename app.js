@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.12.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -91,7 +91,7 @@ const state = {
     plan: { examDate: '', done: {} },
     term: null,
     shareConfirm: null,
-    shared: { loading: false, items: null, error: '', college: '', subject: '' },
+    shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
     ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false } },
 };
 
@@ -740,11 +740,12 @@ function viewLecture(lec) {
             <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
                 <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
-                <button class="btn small ghost" data-action="share-lecture" data-id="${lec.id}">شاركها مع كليتك</button>
             </div>
+            <button class="btn" data-action="share-lecture" data-id="${lec.id}" style="width:100%;margin-top:12px">شارك في المكتبة</button>
+            <p class="hint" style="margin:6px 2px 0">هتبان لطلبة ${esc(state.settings.faculty || 'كليتك')} — الفرقة ${esc(state.settings.year || 'فرقتك')}، ومعاها ملخصها وكروتها وأسئلتها.</p>
             ${state.ui.shareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
                 <div class="col" style="gap:8px">
-                    <span class="small">المحاضرة هتتشال على السيرفر وتظهر لكل الطلبة اللي يكتبوا نفس الكلية (${rich(state.settings.faculty || 'لسه مش محددة')}) والمادة (${rich(lec.subject || 'لسه مش محددة')}).</span>
+                    <span class="small">المحاضرة هتتشال على السيرفر وتظهر لكل طلبة ${rich(state.settings.faculty || 'لسه مش محددة')} — الفرقة ${rich(state.settings.year || 'لسه مش محددة')}، في مادة ${rich(lec.subject || 'لسه مش محددة')}.</span>
                     <div class="row" style="gap:8px">
                         <button class="btn small" data-action="share-do" data-id="${lec.id}">انشر</button>
                         <button class="btn small ghost" data-action="share-cancel">إلغاء</button>
@@ -982,36 +983,125 @@ function viewPlan() {
     ${bottomNav('home')}`;
 }
 
+function collegeKey() {
+    const c = (state.settings.faculty || '').trim();
+    const y = (state.settings.year || '').trim();
+    return c && y ? c + '|' + y : '';
+}
+
+function hitShared(id, kind) {
+    if (!id) return;
+    try {
+        fetch(API_BASE + '/hit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, kind, device: deviceId() }),
+        }).catch(() => {});
+    } catch (e) { /* ignore */ }
+}
+
+function markSharedViews(items) {
+    const seen = state.shared.viewed || (state.shared.viewed = {});
+    (items || []).forEach((it) => {
+        if (!it || !it.id || seen[it.id]) return;
+        seen[it.id] = true;
+        hitShared(it.id, 'view');
+    });
+}
+
+async function loadCollege() {
+    const college = (state.settings.faculty || '').trim();
+    const year = (state.settings.year || '').trim();
+    if (!college || !year) return;
+    const key = college + '|' + year;
+    state.shared = { ...state.shared, loading: true, error: '', college, year, loadedFor: key };
+    render();
+    try {
+        const res = await fetch(API_BASE + '/library?college=' + encodeURIComponent(college) + '&year=' + encodeURIComponent(year), { cache: 'no-store' });
+        const out = await res.json();
+        if (!res.ok) throw new Error(out.error || 'مش قادر أجيب مكتبة كليتك دلوقتي.');
+        const items = out.items || [];
+        state.shared = { ...state.shared, loading: false, items, error: '', college, year, editing: false, loadedFor: key };
+        render();
+        markSharedViews(items);
+    } catch (err) {
+        state.shared = { ...state.shared, loading: false, items: [], error: (err && err.message) || 'مش قادر أجيب مكتبة كليتك دلوقتي.', college, year, editing: false, loadedFor: key };
+        render();
+    }
+}
+
+function maybeAutoCollege(r) {
+    if (!r || r.name !== 'college') return;
+    const key = collegeKey();
+    if (!key) return;
+    const sh = state.shared;
+    if (sh.loading || sh.editing || sh.loadedFor === key) return;
+    setTimeout(() => { loadCollege(); }, 0);
+}
+
+function sharedCounts(it) {
+    return (it.views || 0) + ' شافوها · ' + (it.opens || 0) + ' حمّلوها';
+}
+
 function viewCollege() {
     const sh = state.shared;
-    const college = sh.college || state.settings.faculty || '';
-    const subject = sh.subject || '';
+    const college = (state.settings.faculty || '').trim();
+    const year = (state.settings.year || '').trim();
+    const ready = !!(college && year);
+    const editing = sh.editing || !ready;
     const items = sh.items;
-    const list = (items || []).map((it) => `
+
+    const setup = `<div class="card sand">
+            <div class="col" style="gap:10px">
+                <span class="bold" style="font-size:13.5px">كليتك</span>
+                <input id="libcollege" value="${esc(college)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                <span class="bold" style="font-size:13.5px">الفرقة</span>
+                <select id="libyear" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff">
+                    ${['', 'الأولى', 'التانية', 'التالتة', 'الرابعة', 'الخامسة', 'السادسة'].map((y) => `<option value="${y}" ${year === y ? 'selected' : ''}>${y || 'اختار الفرقة'}</option>`).join('')}
+                </select>
+                <button class="btn" data-action="lib-save">${sh.loading ? 'بيحمّل…' : 'احفظ واعرض المكتبة'}</button>
+                <span class="small muted">بتتحدد مرة واحدة، وبعد كده كل محاضرات كليتك بتظهرلك على طول.</span>
+            </div>
+        </div>`;
+
+    const subjects = [];
+    (items || []).forEach((it) => {
+        const sj = (it.subject || '').trim();
+        if (sj && subjects.indexOf(sj) === -1) subjects.push(sj);
+    });
+    const active = sh.subject || '';
+    const chips = subjects.length > 1 ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin:2px 2px 10px">
+        <button class="btn small ${active ? 'ghost' : ''}" data-action="lib-filter" data-subject="">الكل</button>
+        ${subjects.map((sj) => `<button class="btn small ${active === sj ? '' : 'ghost'}" data-action="lib-filter" data-subject="${esc(sj)}">${esc(sj)}</button>`).join('')}
+    </div>` : '';
+
+    const shown = (items || []).filter((it) => !active || (it.subject || '') === active);
+    const list = shown.map((it) => `
         <button class="card lecture-item" data-action="lib-open" data-id="${it.id}" style="width:100%;margin-bottom:8px;text-align:right">
             <span class="col">
                 <span class="name">${rich(it.title)}</span>
-                <span class="small muted">${it.points || 0} نقطة · ${it.cards || 0} كارت · ${it.questions || 0} سؤال</span>
+                <span class="small muted">${it.subject ? esc(it.subject) + ' · ' : ''}${it.points || 0} نقطة · ${it.cards || 0} كارت · ${it.questions || 0} سؤال</span>
+                <span class="small" style="color:#0E7C6B">${sharedCounts(it)}</span>
             </span>
             <span class="btn small ghost">افتح</span>
         </button>`).join('');
+
+    let body = '';
+    if (editing) body = setup;
+    else if (sh.loading && items === null) body = '<div class="empty">بنجيب محاضرات كليتك…</div>';
+    else if (sh.error) body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><div class="col" style="gap:8px"><span class="small" style="color:var(--red)">${esc(sh.error)}</span><button class="btn small" data-action="lib-retry">جرّب تاني</button></div></div>`;
+    else if (shown.length) body = chips + `<div class="small muted" style="margin:0 2px 8px">${shown.length} محاضرة مشتركة</div>` + list;
+    else body = chips + '<div class="empty">لسه محدش شارك محاضرة في كليتك. كن أول واحد يشارك.</div>';
+
     return `${topbar('مكتبة كليتي', 'library')}
     <div class="screen">
         <h1 class="title">مكتبة كليتي</h1>
-        <p class="sub">المحاضرات اللي طلبة كليتك شاركوها. اكتب الكلية والمادة، وهتلاقي اللي زمايلك سجّلوه.</p>
-
-        <div class="card sand">
-            <div class="col" style="gap:10px">
-                <span class="bold" style="font-size:13.5px">الكلية</span>
-                <input id="libcollege" value="${esc(college)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
-                <span class="bold" style="font-size:13.5px">المادة</span>
-                <input id="libsubject" value="${esc(subject)}" placeholder="مثلاً Pharmacology 2" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
-                <button class="btn" data-action="lib-load">${sh.loading ? 'بيحمّل…' : 'اعرض المكتبة'}</button>
-                ${sh.error ? `<span class="small" style="color:var(--red)">${esc(sh.error)}</span>` : ''}
-            </div>
-        </div>
-
-        ${items === null ? '' : (items.length ? `<div class="small muted" style="margin:14px 2px 8px">${items.length} محاضرة مشتركة</div>${list}` : '<div class="empty">لسه مفيش حد شارك محاضرة في المادة دي. كن أول واحد.</div>')}
+        <p class="sub">${ready ? `محاضرات طلبة ${esc(college)} — الفرقة ${esc(year)}.` : 'اختار كليتك وفرقتك مرة واحدة، وكل اللي زمايلك شاركوه هيظهرلك هنا.'}</p>
+        ${ready ? `<div class="row" style="justify-content:space-between;align-items:center;margin:0 2px 10px">
+            <span class="col"><span class="bold" style="font-size:13px">${esc(college)}</span><span class="small muted">الفرقة ${esc(year)}</span></span>
+            <button class="btn small ghost" data-action="lib-edit">تغيير</button>
+        </div>` : ''}
+        ${body}
     </div>
     ${bottomNav('library')}`;
 }
@@ -1059,9 +1149,7 @@ function viewSettings() {
         <div class="card">
             <div class="field">
                 <label for="faculty">الكلية</label>
-                <select id="faculty">
-                    ${['', 'صيدلة', 'طب', 'أسنان', 'علاج طبيعي', 'تمريض', 'هندسة', 'حاسبات ومعلومات', 'علوم', 'تجارة', 'حقوق', 'آداب', 'زراعة', 'تربية'].map((f) => `<option value="${f}" ${s.faculty === f ? 'selected' : ''}>${f || 'اختار الكلية'}</option>`).join('')}
-                </select>
+                <input id="faculty" value="${esc(s.faculty)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
             </div>
             <div class="field" style="margin-top:10px">
                 <label for="year">الفرقة</label>
@@ -1122,6 +1210,7 @@ function speakSummary(lec) {
 
 function render() {
     const r = state.route;
+    maybeAutoCollege(r);
     let html = '';
     if (r.name === 'record' && state.rec) html = viewRecord();
     else if (r.name === 'settings') html = viewSettings();
@@ -1181,11 +1270,13 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'share-lecture') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (!lec || !lec.data) { toast('مفيش محاضرة تتنشر.'); return; }
-        if (!state.settings.faculty) {
-            const college = (window.prompt('اكتب اسم كليتك (مثلاً كلية الصيدلة - جامعة الدلتا)', '') || '').trim();
-            if (!college) return;
-            state.settings.faculty = college;
-            saveSettings();
+        if (!state.settings.faculty || !state.settings.year) {
+            toast('حدد كليتك وفرقتك الأول.');
+            state.shared.editing = true;
+            state.route = { name: 'college', id: null, tab: 'summary' };
+            location.hash = '#/college';
+            render();
+            return;
         }
         if (!lec.subject) {
             const subject = (window.prompt('اكتب اسم المادة (مثلاً Pharmacology 2)', '') || '').trim();
@@ -1204,33 +1295,42 @@ document.addEventListener('click', async (e) => {
         state.ui.shareConfirm = null;
         render();
         try {
-            await callApi('/share', { college: state.settings.faculty, subject: lec.subject, title: lec.title, data: lec.data });
+            await callApi('/share', { college: state.settings.faculty, year: state.settings.year, subject: lec.subject, title: lec.title, data: lec.data });
+            state.shared.loadedFor = '';
             toast('اتنشرت في مكتبة كليتك');
         } catch (err) {
             toast((err && err.message) || 'مش قادر أنشر دلوقتي.');
         }
-    } else if (a === 'lib-load') {
+    } else if (a === 'lib-save') {
         const college = ((document.getElementById('libcollege') || {}).value || '').trim();
-        const subject = ((document.getElementById('libsubject') || {}).value || '').trim();
-        if (!college || !subject) { toast('اكتب الكلية والمادة الأول.'); return; }
-        state.shared = { loading: true, items: null, error: '', college, subject };
+        const year = ((document.getElementById('libyear') || {}).value || '').trim();
+        if (!college || !year) { toast('اكتب الكلية واختار الفرقة الأول.'); return; }
+        state.settings.faculty = college;
+        state.settings.year = year;
+        saveSettings();
+        state.shared = { ...state.shared, editing: false, loadedFor: '', subject: '', items: null };
+        await loadCollege();
+    } else if (a === 'lib-edit') {
+        state.shared.editing = true;
         render();
-        try {
-            const res = await fetch(API_BASE + '/library?college=' + encodeURIComponent(college) + '&subject=' + encodeURIComponent(subject), { cache: 'no-store' });
-            const out = await res.json();
-            if (!res.ok) throw new Error(out.error || 'مش قادر أجيب المكتبة دلوقتي.');
-            state.shared = { loading: false, items: out.items || [], error: '', college, subject };
-        } catch (err) {
-            state.shared = { loading: false, items: [], error: (err && err.message) || 'مش قادر أجيب المكتبة دلوقتي.', college, subject };
-        }
+    } else if (a === 'lib-retry') {
+        state.shared.loadedFor = '';
+        await loadCollege();
+    } else if (a === 'lib-filter') {
+        state.shared.subject = btn.dataset.subject || '';
         render();
     } else if (a === 'lib-open') {
         const id = btn.dataset.id;
         const sh = state.shared;
-        if (!id || !sh.college || !sh.subject) return;
+        if (!id) return;
+        const item = (sh.items || []).find((it) => it.id === id) || {};
+        const college = sh.college || state.settings.faculty;
+        const subject = item.subject || sh.subject || '';
+        if (!college || !subject) { toast('مش قادر أفتح المحاضرة.'); return; }
+        hitShared(id, 'open');
         toast('بيحمّل المحاضرة…');
         try {
-            const res = await fetch(API_BASE + '/lecture?id=' + encodeURIComponent(id) + '&college=' + encodeURIComponent(sh.college) + '&subject=' + encodeURIComponent(sh.subject), { cache: 'no-store' });
+            const res = await fetch(API_BASE + '/lecture?id=' + encodeURIComponent(id) + '&college=' + encodeURIComponent(college) + '&subject=' + encodeURIComponent(subject), { cache: 'no-store' });
             const out = await res.json();
             if (!res.ok) throw new Error(out.error || 'المحاضرة مش موجودة.');
             const nid = uid();
@@ -1238,7 +1338,7 @@ document.addEventListener('click', async (e) => {
                 id: nid,
                 createdAt: Date.now(),
                 title: out.title || 'محاضرة من الكلية',
-                subject: sh.subject,
+                subject,
                 durationSec: 0,
                 status: 'ready',
                 bytes: 0,
