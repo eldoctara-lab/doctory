@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.24.3';
+const APP_VERSION = '0.25.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -873,6 +873,7 @@ async function processPdf(file) {
     try {
         const pdfjs = await loadPdfJs();
         const buf = await file.arrayBuffer();
+        try { await idbPut(id + '.pdf', new Blob([buf], { type: 'application/pdf' })); lecture.hasPdf = true; } catch (e) { /* ignore */ }
         const doc = await pdfjs.getDocument({ data: buf }).promise;
         const pages = Math.min(doc.numPages, 40);
         let out = '';
@@ -2755,6 +2756,10 @@ async function makeExplainVideo(lec) {
             state.video.slide = i + 1;
             state.video.stage = 'بيجهّز صوت السلايد ' + (i + 1) + ' من ' + plan.length;
             renderVideoCard();
+            let pageImg = null;
+            if (lec.hasPdf && item.slide.n) {
+                try { pageImg = await renderPdfPage(lec.id, item.slide.n, W, H); } catch (e) { pageImg = null; }
+            }
             const built = await buildSlideAudio(item.script.segments || [], (k, n) => {
                 state.video.stage = 'صوت السلايد ' + (i + 1) + ' (' + k + '/' + n + ')';
                 renderVideoCard();
@@ -2777,7 +2782,7 @@ async function makeExplainVideo(lec) {
             const frames = Math.max(1, Math.round(dur * FPS));
             for (let f = 0; f < frames; f++) {
                 const ft = (f / FPS);
-                drawExplain(g, W, H, item, built, ft);
+                drawExplain(g, W, H, item, built, ft, pageImg);
                 const vf = new VideoFrame(cv, { timestamp: Math.round((t + ft) * 1e6), duration: Math.round(1e6 / FPS) });
                 venc.encode(vf, { keyFrame: f % (FPS * 2) === 0 });
                 vf.close();
@@ -2805,7 +2810,26 @@ async function makeExplainVideo(lec) {
     }
 }
 
-function drawExplain(g, W, H, item, built, ft) {
+async function renderPdfPage(lecId, pageNo, W, H) {
+    const blob = await idbGet(lecId + '.pdf');
+    if (!blob) return null;
+    const pdfjs = await loadPdfJs();
+    const doc = await pdfjs.getDocument({ data: await blob.arrayBuffer() }).promise;
+    if (pageNo > doc.numPages) return null;
+    const page = await doc.getPage(pageNo);
+    const base = page.getViewport({ scale: 1 });
+    const boxW = W - Math.round(W * 0.14);
+    const boxH = Math.round(H * 0.42);
+    const scale = Math.min(boxW / base.width, boxH / base.height);
+    const vp = page.getViewport({ scale: scale });
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(vp.width);
+    cv.height = Math.round(vp.height);
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    return cv;
+}
+
+function drawExplain(g, W, H, item, built, ft, pageImg) {
     const land = W > H;
     const M = Math.round(W * 0.07);
     g.fillStyle = '#FFFFFF';
@@ -2826,6 +2850,18 @@ function drawExplain(g, W, H, item, built, ft) {
     wrapText(item.slide.title || '', land ? 40 : 22, 2).forEach((ln, i) => {
         g.fillText(ln, M, Math.round(H * 0.13) + i * Math.round(titleSize * 1.3));
     });
+    let bodyTop = Math.round(H * (land ? 0.26 : 0.25));
+    if (pageImg) {
+        const bx = Math.round((W - pageImg.width) / 2);
+        const by = Math.round(H * (land ? 0.2 : 0.19));
+        g.fillStyle = '#FFFFFF';
+        g.fillRect(bx - 6, by - 6, pageImg.width + 12, pageImg.height + 12);
+        g.strokeStyle = '#E6E3DA';
+        g.lineWidth = 2;
+        g.strokeRect(bx - 6, by - 6, pageImg.width + 12, pageImg.height + 12);
+        g.drawImage(pageImg, bx, by);
+        bodyTop = by + pageImg.height + Math.round(H * 0.04);
+    }
     // شرح عربي كبير في النص
     const bodySize = Math.round(W * (land ? 0.04 : 0.052));
     g.font = '400 ' + bodySize + 'px "IBM Plex Sans Arabic", Inter, sans-serif';
@@ -2833,7 +2869,7 @@ function drawExplain(g, W, H, item, built, ft) {
     g.direction = seg.lang === 'en' ? 'ltr' : 'rtl';
     g.textAlign = seg.lang === 'en' ? 'left' : 'right';
     const x = seg.lang === 'en' ? M : W - M;
-    let y = Math.round(H * (land ? 0.26 : 0.25));
+    let y = bodyTop;
     wrapText(seg.text || '', land ? 52 : 28, 6).forEach((ln) => {
         g.fillText(ln, x, y);
         y += Math.round(bodySize * 1.75);
