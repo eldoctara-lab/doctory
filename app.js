@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.21.1';
+const APP_VERSION = '0.21.2';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1540,18 +1540,18 @@ function viewLecture(lec) {
                 const ang = (Math.PI * 2 * i2) / pts.length - Math.PI / 2;
                 return { i: i2, bx: cx + Math.cos(ang) * RX, by: cy + Math.sin(ang) * RY, term: shortTerm(p.term) || ('نقطة ' + (i2 + 1)) };
             });
-            const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#9CC9BF" stroke-width="3" />`).join('');
+            const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#DCD9D0" stroke-width="1.5" />`).join('');
             const nodes = branches.map((b) => `<g data-action="map-node" data-i="${b.i}" style="cursor:pointer">
-                <circle cx="${b.bx}" cy="${b.by}" r="${NR}" fill="#F4EFE3" stroke="#D9CBB2" stroke-width="2" />
-                ${svgLines(wrapText(b.term, 13, 2), b.bx, b.by - 8, 22, 17, 700, '#1F2A28')}
+                <circle cx="${b.bx}" cy="${b.by}" r="${NR}" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1" />
+                ${svgLines(wrapText(b.term, 14, 2), b.bx, b.by - 10, 26, 20, 600, '#111A18')}
             </g>`).join('');
             const sc = state.ui.mapScale || 1;
-            body = `<div class="card" style="padding:10px;overflow:auto;max-height:66vh;-webkit-overflow-scrolling:touch">
-                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:${Math.round(100 * sc)}%;max-width:none;height:auto">
+            body = `<div style="padding:0;overflow:auto;max-height:66vh;-webkit-overflow-scrolling:touch">
+                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:${Math.round(100 * sc)}%;max-width:none;height:auto;display:block">
                     <rect width="${W}" height="${H}" fill="#FFFFFF" />
                     ${edges}
-                    <circle cx="${cx}" cy="${cy}" r="86" fill="#0E7C6B" />
-                    ${svgLines(wrapText(lec.title || 'المحاضرة', 12, 3), cx, cy - 12, 22, 18, 700, '#fff')}
+                    <circle cx="${cx}" cy="${cy}" r="88" fill="#0E7C6B" />
+                    ${svgLines(wrapText(lec.title || 'المحاضرة', 13, 3), cx, cy - 14, 24, 20, 600, '#FFFFFF')}
                     ${nodes}
                 </svg>
             </div>

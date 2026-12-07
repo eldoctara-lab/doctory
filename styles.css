@@ -307,3 +307,5 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .blk-h { display: flex; align-items: baseline; gap: 8px; direction: ltr; }
 .blk-n { flex: none; min-width: 14px; text-align: left; font-family: var(--font-en); font-size: 12px; font-weight: 500; color: var(--ink2); }
 .paper-pt-h { display: flex; align-items: baseline; gap: 8px; direction: ltr; }
+
+#mindmap text { font-family: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
