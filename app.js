@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.18.4';
+const APP_VERSION = '0.18.5';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2157,10 +2157,65 @@ function pickArVoice() {
     return best;
 }
 
+const AR_CHAR = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+function pickEnVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const vs = window.speechSynthesis.getVoices() || [];
+    const score = (v) => {
+        const lang = String(v.lang || '').toLowerCase().replace('_', '-');
+        let sc = 0;
+        if (lang === 'en-us' || lang === 'en-gb') sc += 100;
+        else if (lang.indexOf('en') === 0) sc += 60;
+        else return -1;
+        const n = String(v.name || '').toLowerCase();
+        if (/google/.test(n)) sc += 25;
+        if (/samantha|aria|jenny|zira|victoria|serena|emma|ava|allison|susan|karen|moira|tessa|female/.test(n)) sc += 20;
+        if (/male|david|mark|guy|alex|daniel|fred|george/.test(n)) sc -= 10;
+        if (v.localService) sc += 5;
+        if (lang === 'en-us') sc += 3;
+        return sc;
+    };
+    let best = null;
+    let bestScore = 0;
+    vs.forEach((v) => { const sc = score(v); if (sc > bestScore) { best = v; bestScore = sc; } });
+    return best;
+}
+
+function pickVoiceFor(lang) {
+    return lang === 'ar' ? pickArVoice() : pickEnVoice();
+}
+
+function splitByLang(text) {
+    const s = String(text || '');
+    const out = [];
+    let cur = '';
+    let curLang = '';
+    const flush = () => {
+        const t = cur.trim();
+        if (t && /[A-Za-z\u0600-\u06FF]/.test(t)) out.push({ lang: curLang || 'en', text: t });
+        cur = ''; curLang = '';
+    };
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        let lang = '';
+        if (AR_CHAR.test(ch)) lang = 'ar';
+        else if (/[A-Za-z]/.test(ch)) lang = 'en';
+        if (lang && curLang && lang !== curLang) flush();
+        if (lang && !curLang) curLang = lang;
+        cur += ch;
+    }
+    flush();
+    return out;
+}
+
 function ttsEngineLabel() {
-    const v = pickArVoice();
-    if (v) return 'صوت الجهاز: ' + (v.name || '') + ' (' + (v.lang || '') + ')';
-    return 'صوت جوجل (فصحى) — جهازك مفيهوش صوت عربي';
+    const ar = pickArVoice();
+    const en = pickEnVoice();
+    const bits = [];
+    bits.push('إنجليزي: ' + (en ? (en.name || 'en') : 'صوت الجهاز الافتراضي'));
+    bits.push('عربي: ' + (ar ? (ar.name || 'ar') : 'صوت جوجل'));
+    return 'بيقرا الإنجليزي بصوت إنجليزي والعربي بصوت عربي · ' + bits.join(' · ');
 }
 
 function splitForTts(text, max) {
@@ -2186,45 +2241,33 @@ async function speakText(text, onEnd) {
     ttsStop = false;
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (!clean) { toast('مفيش حاجة تتقرا.'); return; }
-    let voice = pickArVoice();
-    if (!voice && 'speechSynthesis' in window && !(window.speechSynthesis.getVoices() || []).length) {
+    if (!('speechSynthesis' in window)) { toast('جهازك مش بيدعم القراءة الصوتية.'); return; }
+    if (!(window.speechSynthesis.getVoices() || []).length) {
         await new Promise((r) => {
             let done = false;
             const fin = () => { if (!done) { done = true; r(); } };
             try { window.speechSynthesis.onvoiceschanged = fin; } catch (e) { /* ignore */ }
             setTimeout(fin, 1200);
         });
-        voice = pickArVoice();
     }
-    if (voice) {
-        const u = new SpeechSynthesisUtterance(clean);
-        u.voice = voice;
-        u.lang = voice.lang || 'ar-EG';
-        u.rate = 0.97;
-        u.pitch = 1;
-        u.onend = () => { if (onEnd) onEnd(); };
-        u.onerror = () => toast('القراءة الصوتية وقفت.');
-        window.speechSynthesis.speak(u);
-        return;
-    }
-    const parts = splitForTts(clean, 190);
-    for (let i = 0; i < parts.length; i++) {
+    const segs = splitByLang(clean);
+    if (!segs.length) { toast('مفيش حاجة تتقرا.'); return; }
+    for (let i = 0; i < segs.length; i++) {
         if (ttsStop) return;
-        try {
-            const audio = new Audio(API_BASE + '/tts?lang=ar&text=' + encodeURIComponent(parts[i]));
-            ttsAudio = audio;
-            await new Promise((res, rej) => {
-                audio.onended = res;
-                audio.onerror = () => rej(new Error('tts'));
-                audio.play().catch(rej);
-            });
-        } catch (e) {
-            toast('الصوت مش متاح دلوقتي.');
-            return;
-        }
+        const seg = segs[i];
+        const voice = pickVoiceFor(seg.lang);
+        await new Promise((resolve) => {
+            const u = new SpeechSynthesisUtterance(seg.text);
+            if (voice) u.voice = voice;
+            u.lang = (voice && voice.lang) || (seg.lang === 'ar' ? 'ar-EG' : 'en-US');
+            u.rate = 0.95;
+            u.pitch = 1;
+            u.onend = resolve;
+            u.onerror = resolve;
+            window.speechSynthesis.speak(u);
+        });
     }
-    ttsAudio = null;
-    if (onEnd) onEnd();
+    if (!ttsStop && onEnd) onEnd();
 }
 
 function stopSpeech() {
@@ -2235,14 +2278,18 @@ function stopSpeech() {
 
 async function fetchTtsBuffer(text) {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
-    const parts = splitForTts(text, 190);
+    const segs = splitByLang(text);
     const bufs = [];
-    for (let i = 0; i < parts.length; i++) {
-        const r = await fetch(API_BASE + '/tts?lang=ar&text=' + encodeURIComponent(parts[i]));
-        if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش متاح دلوقتي.'); }
-        const ab = await r.arrayBuffer();
-        const b = await ac.decodeAudioData(ab.slice(0));
-        bufs.push(b);
+    for (let i = 0; i < segs.length; i++) {
+        const parts = splitForTts(segs[i].text, 190);
+        for (let k = 0; k < parts.length; k++) {
+            const lang = segs[i].lang === 'ar' ? 'ar' : 'en';
+            const r = await fetch(API_BASE + '/tts?lang=' + lang + '&text=' + encodeURIComponent(parts[k]));
+            if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش متاح دلوقتي.'); }
+            const ab = await r.arrayBuffer();
+            const b = await ac.decodeAudioData(ab.slice(0));
+            bufs.push(b);
+        }
     }
     const rate = ac.sampleRate;
     const total = bufs.reduce((n, b) => n + b.length, 0);
