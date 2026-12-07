@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.24.2';
+const APP_VERSION = '0.24.3';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2770,6 +2770,7 @@ async function makeExplainVideo(lec) {
                 });
                 aenc.encode(ad);
                 ad.close();
+                if ((off / step) % 400 === 0) await new Promise((r) => setTimeout(r, 0));
             }
             // video frames
             const dur = built.total;
