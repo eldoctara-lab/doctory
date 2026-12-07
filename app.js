@@ -8,7 +8,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.22.0';
+const APP_VERSION = '0.22.1';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -2628,7 +2628,7 @@ async function makeLectureVideo(lec) {
         const ctx2d = canvas.getContext('2d');
         const stream = canvas.captureStream(25);
         const ac = new (window.AudioContext || window.webkitAudioContext)();
-        try { if (ac.state === 'suspended') await ac.resume(); } catch (e) { /* ignore */ }
+        try { if (ac.state === 'suspended') await Promise.race([ac.resume(), new Promise((r) => setTimeout(r, 700))]); } catch (e) { /* ignore */ }
         const dest = ac.createMediaStreamDestination();
         const track = dest.stream.getAudioTracks()[0];
         if (track) stream.addTrack(track);
@@ -2656,7 +2656,7 @@ async function makeLectureVideo(lec) {
             src.buffer = bufs[i];
             src.connect(dest);
             const played = new Promise((res) => { src.onended = res; src.start(); });
-            await played;
+            await Promise.race([played, new Promise((r) => setTimeout(r, (bufs[i].duration + 0.5) * 1000))]);
             cur.el = (performance.now() - t0) / 1000;
             drawScene(ctx2d, W, H, cur.scene, cur.el, cur.idx, slides.length);
             await new Promise((r) => setTimeout(r, 220));
