@@ -6,7 +6,7 @@ const API_BASE = 'https://doctory-proxy.eldoctara.workers.dev';
 const DAILY_LIMIT = 3;
 // رابط إعلان Monetag من حساب محمد (Direct Link).
 const AD_URL = 'https://uplcm.com/4/12410427';
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
@@ -433,6 +433,72 @@ async function processLecture(id) {
     }
 }
 
+function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+        sc.onload = () => {
+            if (!window.pdfjsLib) { reject(new Error('قارئ الـ PDF مش اتحمّل.')); return; }
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+            resolve(window.pdfjsLib);
+        };
+        sc.onerror = () => reject(new Error('مش قادر أحمّل قارئ الـ PDF. اتأكد من النت وجرّب تاني.'));
+        document.head.appendChild(sc);
+    });
+}
+
+async function processPdf(file) {
+    if (!file) return;
+    const id = uid();
+    const lecture = {
+        id,
+        createdAt: Date.now(),
+        title: file.name.replace(/\.[^.]+$/, '') || 'ملف',
+        subject: state.settings.faculty || '',
+        durationSec: 0,
+        status: 'processing',
+        bytes: file.size,
+        data: null,
+        error: '',
+        kind: 'pdf',
+    };
+    state.lectures.unshift(lecture);
+    saveLectures();
+    state.route = { name: 'lecture', id, tab: 'summary' };
+    location.hash = '#/lecture/' + id;
+    render();
+    try {
+        const pdfjs = await loadPdfJs();
+        const buf = await file.arrayBuffer();
+        const doc = await pdfjs.getDocument({ data: buf }).promise;
+        const pages = Math.min(doc.numPages, 40);
+        let out = '';
+        for (let i = 1; i <= pages; i++) {
+            const page = await doc.getPage(i);
+            const tc = await page.getTextContent();
+            out += tc.items.map((it) => it.str).join(' ') + '\n';
+        }
+        out = out.replace(/\s+/g, ' ').trim();
+        if (out.length < 80) throw new Error('الملف ده مش فيه نص كفاية (غالبًا صور ممسوحة). ارفع PDF فيه نص، أو سجّل المحاضرة بالصوت.');
+        await callApi('/use', {});
+        const data = await analyzeText(out.slice(0, 90000));
+        data.transcript = out;
+        lecture.data = data;
+        lecture.title = data.title || lecture.title;
+        lecture.status = 'ready';
+        saveLectures();
+        render();
+        toast('الملف اتشرح');
+        refreshQuota();
+    } catch (err) {
+        lecture.status = 'error';
+        lecture.error = (err && err.message) || 'حصل خطأ.';
+        saveLectures();
+        render();
+    }
+}
+
 async function processFile(file) {
     if (!file) return;
     const id = uid();
@@ -524,6 +590,15 @@ function viewHome() {
             </span>
             <span class="btn small ghost">اختار ملف</span>
             <input type="file" accept="audio/*" data-action="pick-file" style="display:none" />
+        </label>
+
+        <label class="card row" style="cursor:pointer">
+            <span class="col">
+                <span class="bold" style="font-size:13.5px">أو ارفع PDF واشرحه لي</span>
+                <span class="small muted">ملزمة أو سلايدات، والنص اللي فيها بيتشرح</span>
+            </span>
+            <span class="btn small ghost">اختار PDF</span>
+            <input type="file" accept="application/pdf,.pdf" data-action="pick-pdf" style="display:none" />
         </label>
 
         <div class="card sand">
@@ -910,8 +985,15 @@ document.addEventListener('click', async (e) => {
         saveLectures();
         render();
         try {
+            const dd = lec.data || {};
+            const ctx = [];
+            if (dd.transcript && dd.transcript.length > 200) ctx.push(dd.transcript);
+            else {
+                if (dd.summary) ctx.push('الملخص: ' + dd.summary);
+                if ((dd.key_points || []).length) ctx.push('أهم النقاط: ' + dd.key_points.map((k) => (k.term || '') + ': ' + (k.explanation || '')).join(' | '));
+            }
             const out = await callApi('/ask', {
-                transcript: (lec.data || {}).transcript || '',
+                transcript: ctx.join('\n\n'),
                 question: q,
                 history: lec.chat.slice(-8),
             });
@@ -961,6 +1043,8 @@ document.addEventListener('change', async (e) => {
     const t = e.target;
     if (t.dataset && t.dataset.action === 'pick-file' && t.files && t.files[0]) {
         processFile(t.files[0]);
+    } else if (t.dataset && t.dataset.action === 'pick-pdf' && t.files && t.files[0]) {
+        processPdf(t.files[0]);
     } else if (t.id === 'autodel') {
         state.settings.autoDeleteAudio = !!t.checked;
         saveSettings();
