@@ -692,10 +692,13 @@ export default {
         const text = String(url.searchParams.get('text') || '').slice(0, 800).trim();
         if (!text) return json({ error: 'مفيش نص.' }, 400);
         const voice = String(url.searchParams.get('voice') || 'Kore').slice(0, 24);
-        const style = String(url.searchParams.get('style') || 'اقرأ النص ده بصوت مدرّس مصري طبيعي، بسرعة متوسطة ووضوح عالي، من غير أي مقدمة:');
+        const lang = String(url.searchParams.get('lang') || 'ar').slice(0, 6);
+        const defStyle = lang === 'en'
+          ? 'Read this text in clear, natural English, medium pace, like a university lecturer. No introduction:'
+          : 'اقرأ النص ده بصوت مدرّس مصري طبيعي، بسرعة متوسطة ووضوح عالي، من غير أي مقدمة:';
         const key = env.GEMINI_API_KEY;
         if (!key) return json({ error: 'مفتاح Gemini مش متظبط على السيرفر.' }, 503);
-        const ck = 'g2:' + voice + ':' + shortHash(text);
+        const ck = 'g2:' + voice + ':' + lang + ':' + shortHash(text);
         if (env.COUNTER) {
           const hit = await env.COUNTER.get(ck, { type: 'arrayBuffer' });
           if (hit && hit.byteLength) return new Response(hit, { headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=604800' } });
