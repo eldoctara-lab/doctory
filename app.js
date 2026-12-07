@@ -4,7 +4,7 @@
 
 const API_BASE = 'https://doctory-proxy.eldctara.workers.dev';
 const DAILY_LIMIT = 3;
-const APP_VERSION = '0.2.1';
+const APP_VERSION = '0.3.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';

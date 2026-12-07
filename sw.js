@@ -15,9 +15,8 @@ const SHELL = [
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => {
-            // أول نسخة بتاخد مكانها على طول؛ التحديثات بتستنى إشارة من الصفحة.
-            if (!self.registration.active) return self.skipWaiting();
-            return undefined;
+            // النسخة الجديدة بتاخد مكان القديمة على طول، عشان محدش يفضل شايف نسخة قديمة.
+            return self.skipWaiting();
         })
     );
 });
