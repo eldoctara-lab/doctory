@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.20';
+const APP_VERSION = '0.41.21';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -110,7 +110,7 @@ const state = {
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
-    plan: { examDate: '', done: {} },
+    plan: { examDate: '', done: {}, ep: null },
     srs: {},
     term: null,
     exam: { loading: false, error: '', result: null, name: '' },
@@ -140,7 +140,7 @@ function loadPlan() {
     try {
         const raw = localStorage.getItem(LS_PLAN);
         const p = raw ? JSON.parse(raw) : null;
-        if (p && typeof p === 'object') state.plan = { examDate: p.examDate || '', done: p.done || {} };
+        if (p && typeof p === 'object') state.plan = { examDate: p.examDate || '', done: p.done || {}, ep: (p.ep && typeof p.ep === 'object') ? { d: Number(p.ep.d) || 0, m: Number(p.ep.m) || 0, y: Number(p.ep.y) || 0 } : null };
     } catch (e) { /* ignore */ }
 }
 
@@ -2480,12 +2480,15 @@ const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 
 function examParts() {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(state.plan.examDate || '');
-    return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : { y: 0, m: 0, d: 0 };
+    if (m) return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+    const p = state.plan.ep;
+    return p ? { y: p.y || 0, m: p.m || 0, d: p.d || 0 } : { y: 0, m: 0, d: 0 };
 }
 
 function examSet(part, val) {
     const p = examParts();
     p[part] = Number(val) || 0;
+    state.plan.ep = { d: p.d, m: p.m, y: p.y };
     if (!p.d || !p.m || !p.y) {
         state.plan.examDate = '';
         savePlan();
