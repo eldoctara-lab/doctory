@@ -322,3 +322,29 @@ body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 /* شارة «جديد»: بتفضل ظاهرة أسبوع من تاريخ الإضافة (NEW_FEATURES في app.js) */
 .badge-new{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:999px;background:#0E7C6B;color:#fff;font-size:10px;font-weight:700;line-height:1.7;vertical-align:middle;letter-spacing:0;white-space:nowrap}
 .warm .badge-new{background:#8A5A2B}
+
+/* لولو: زرار دردشة عائم */
+#lulu-wrap{position:fixed;inset-inline-start:16px;bottom:16px;z-index:70}
+.lulu-fab{display:inline-flex;align-items:center;gap:4px;height:52px;min-width:52px;padding:0 16px;border:0;border-radius:26px;background:#0E7C6B;color:#fff;font:inherit;font-size:15px;font-weight:700;box-shadow:0 8px 24px rgba(14,124,107,.35);cursor:pointer}
+.lulu-fab:active{transform:scale(.97)}
+.lulu-panel{position:fixed;inset-inline-start:12px;bottom:80px;width:min(380px,calc(100vw - 24px));max-height:min(72vh,560px);display:flex;flex-direction:column;background:var(--card,#fff);border-radius:18px;box-shadow:0 12px 44px rgba(0,0,0,.22);overflow:hidden;border:1px solid rgba(0,0,0,.06)}
+.lulu-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#0E7C6B;color:#fff}
+.lulu-title{font-weight:700;font-size:15px}
+.lulu-x{background:transparent;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
+.lulu-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--bg,#fff)}
+.lulu-hint{font-size:13px;color:#6b7280;line-height:1.9;padding:8px}
+.lulu-msg{display:flex}
+.lulu-msg.me{justify-content:flex-start;flex-direction:row-reverse}
+.lulu-txt{max-width:85%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.9;white-space:pre-wrap;word-break:break-word}
+.lulu-msg.bot .lulu-txt{background:#F1F5F4;color:#111}
+.lulu-msg.me .lulu-txt{background:#0E7C6B;color:#fff}
+.warm .lulu-msg.bot .lulu-txt{background:#F3EADF}
+.lulu-typing{display:flex;gap:4px;padding:12px 14px;background:#F1F5F4;border-radius:14px}
+.lulu-typing i{width:6px;height:6px;border-radius:50%;background:#9ca3af;animation:luluDot 1s infinite}
+.lulu-typing i:nth-child(2){animation-delay:.15s}
+.lulu-typing i:nth-child(3){animation-delay:.3s}
+@keyframes luluDot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.lulu-form{display:flex;gap:8px;padding:10px;border-top:1px solid rgba(0,0,0,.06);background:var(--card,#fff)}
+.lulu-form input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid #d7dcdb;font:inherit;font-size:14px;background:#fff}
+.lulu-form button{padding:10px 14px;border:0;border-radius:12px;background:#0E7C6B;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+@media (max-width:420px){.lulu-panel{inset-inline-start:8px;width:calc(100vw - 16px);max-height:76vh;bottom:76px}.lulu-fab{height:48px;padding:0 14px}}

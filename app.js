@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.33.0';
+const APP_VERSION = '0.34.0';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -3874,3 +3874,86 @@ function boot() {
     setInterval(() => checkForUpdate(false), 30 * 60 * 1000);
 }
 boot();
+
+/* ---------------- لولو: زرار الدردشة العائم ---------------- */
+const LULU_STORE = 'doctory.lulu.v1';
+function luluLoad() {
+    try {
+        const o = JSON.parse(localStorage.getItem(LULU_STORE) || 'null');
+        return { open: !!(o && o.open), msgs: (o && Array.isArray(o.msgs)) ? o.msgs.slice(-60) : [], busy: false };
+    } catch (e) { return { open: false, msgs: [], busy: false }; }
+}
+const lulu = luluLoad();
+function luluSave() {
+    try { localStorage.setItem(LULU_STORE, JSON.stringify({ open: lulu.open, msgs: lulu.msgs.slice(-60) })); } catch (e) { /* ignore */ }
+}
+function luluLecture() {
+    const id = (state.route && state.route.id) || '';
+    return (state.lectures || []).find((l) => l && l.id === id) || null;
+}
+function luluCtx(lec) {
+    const d = (lec && lec.data) || {};
+    const pages = d.pages || [];
+    if (!pages.length) return '';
+    return '\n\nسلايدات المحاضرة (كل سلايد برقمها):\n' + pages.map((p) => '[سلايد ' + p.n + '] ' + String(p.text || '').slice(0, 900)).join('\n');
+}
+function luluRender() {
+    const panel = document.getElementById('lulu-panel');
+    const body = document.getElementById('lulu-body');
+    if (!panel || !body) return;
+    panel.hidden = !lulu.open;
+    const lec = luluLecture();
+    if (!lulu.msgs.length) {
+        body.innerHTML = '<div class="lulu-hint">' + (lec
+            ? 'أنا لولو. اسألني أي حاجة في «' + esc(lec.title || 'المحاضرة') + '» وهجاوبك من السلايدات والنص.'
+            : 'افتح محاضرة الأول وأنا أجاوبك في أي حاجة فيها.') + '</div>';
+    } else {
+        body.innerHTML = lulu.msgs.map((m) => '<div class="lulu-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="lulu-txt" dir="auto">'
+            + (m.role === 'user' ? esc(m.text) : rich(m.text || '')) + '</div></div>').join('')
+            + (lulu.busy ? '<div class="lulu-msg bot"><div class="lulu-typing"><i></i><i></i><i></i></div></div>' : '');
+    }
+    body.scrollTop = body.scrollHeight;
+}
+async function luluSend() {
+    const input = document.getElementById('lulu-input');
+    const q = ((input && input.value) || '').trim();
+    if (!q || lulu.busy) return;
+    input.value = '';
+    lulu.msgs.push({ role: 'user', text: q });
+    lulu.busy = true; luluSave(); luluRender();
+    const lec = luluLecture();
+    try {
+        if (!lec || !(lec.data || lec.rawText)) {
+            lulu.msgs.push({ role: 'bot', text: 'افتح محاضرة الأول وأنا أجاوبك من سلايداتها ونصها.' });
+        } else {
+            const d = lec.data || {};
+            const transcript = String(d.transcript || lec.rawText || '').slice(0, 60000);
+            const question = q + luluCtx(lec);
+            const history = lulu.msgs.slice(-7, -1).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }));
+            const out = await callApi('/ask', { transcript, question, history });
+            if (out && out.answer) lulu.msgs.push({ role: 'bot', text: out.answer });
+            else if (out && out.queued) lulu.msgs.push({ role: 'bot', text: out.message || 'طلبك في الطابور، جاهز خلال ساعات.' });
+            else lulu.msgs.push({ role: 'bot', text: 'مش قادرة أجاوب دلوقتي. جرّب تاني بعد شوية.' });
+        }
+    } catch (e) {
+        lulu.msgs.push({ role: 'bot', text: 'مش قادر أوصل للسيرفر دلوقتي. اتأكد من النت وجرّب تاني — الشات محفوظ عندك.' });
+    }
+    lulu.busy = false; luluSave(); luluRender();
+}
+function luluMount() {
+    if (document.getElementById('lulu-fab')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'lulu-wrap';
+    wrap.innerHTML = '<button class="lulu-fab" id="lulu-fab" type="button" aria-label="لولو">لولو' + newBadge('chat') + '</button>'
+        + '<section class="lulu-panel" id="lulu-panel" hidden>'
+        + '<header class="lulu-head"><span class="lulu-title">لولو</span><button class="lulu-x" id="lulu-close" type="button" aria-label="اقفل">×</button></header>'
+        + '<div class="lulu-body" id="lulu-body"></div>'
+        + '<form class="lulu-form" id="lulu-form"><input id="lulu-input" type="text" placeholder="اسأل عن المحاضرة اللي فاتحة..." autocomplete="off" /><button type="submit" id="lulu-send">ابعت</button></form>'
+        + '</section>';
+    document.body.appendChild(wrap);
+    document.getElementById('lulu-fab').addEventListener('click', () => { lulu.open = !lulu.open; luluSave(); luluRender(); });
+    document.getElementById('lulu-close').addEventListener('click', () => { lulu.open = false; luluSave(); luluRender(); });
+    document.getElementById('lulu-form').addEventListener('submit', (e) => { e.preventDefault(); luluSend(); });
+    luluRender();
+}
+try { luluMount(); } catch (e) { /* ignore */ }

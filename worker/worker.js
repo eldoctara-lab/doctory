@@ -89,7 +89,10 @@ async function notifyQueueIssue(env, meta) {
       signal: ctl.signal,
     });
     clearTimeout(timer);
-    if (!res.ok) return false;
+    if (!res.ok) {
+      try { await env.COUNTER.put('ghlast', res.status + ' ' + (await res.text()).slice(0, 160)); } catch (e) { /* ignore */ }
+      return false;
+    }
     const out = await res.json().catch(() => null);
     if (out && out.number && env.COUNTER) {
       try { await env.COUNTER.put('rqgh:' + meta.id, String(out.number), { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ }
@@ -254,6 +257,7 @@ async function transcribeWithGroq(env, buf, type) {
     const t = await res.text();
     const err = new Error('التفريغ وقع (' + res.status + ').');
     err.hard = true;
+    err.status = res.status;
     err.detail = t.slice(0, 200);
     throw err;
   }
@@ -540,6 +544,12 @@ export default {
         try {
           tr = await transcribeAudio(env, buf, type);
         } catch (e) {
+          const st = Number((e && e.status) || 0);
+          // ٤٠٠/٤١٣ = الملف نفسه غلط، مفيش فايدة من الطابور. ٤٢٩/٥xx/شبكة = الطلب بيدخل الطابور.
+          if (!st || st === 429 || st >= 500) {
+            await enqueuePart(env, jobId, partNo, buf, type);
+            return queuedReply(jobId, { jobId, part: partNo });
+          }
           return json({ error: (e && e.message) || 'التفريغ وقع.', detail: (e && e.detail) || '' }, 502);
         }
         if (!tr) {
