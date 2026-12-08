@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.15';
+const APP_VERSION = '0.41.16';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -234,6 +234,20 @@ function staleLectures(days) {
         .map((l) => ({ lec: l, last: Number(l.lastOpen || l.createdAt || 0) }))
         .filter((x) => x.last && now - x.last >= d * 86400000)
         .sort((a, b) => a.last - b.last);
+}
+
+function daysAr(n) {
+    if (n === 1) return 'يوم';
+    if (n === 2) return 'يومين';
+    if (n >= 3 && n <= 10) return n + ' أيام';
+    return n + ' يوم';
+}
+
+function lecCountAr(n) {
+    if (n === 1) return 'محاضرة واحدة';
+    if (n === 2) return 'محاضرتين';
+    if (n >= 3 && n <= 10) return n + ' محاضرات';
+    return n + ' محاضرة';
 }
 
 function planTasks() {
@@ -1305,13 +1319,13 @@ function viewHome() {
         <button class="card row" data-action="open" data-id="${x.lec.id}" style="width:100%;text-align:right;margin-bottom:8px">
             <span class="col" style="gap:2px">
                 <span style="font-size:13.5px;line-height:1.8">${rich(lecTitle(x.lec))}</span>
-                <span class="small muted">ماتفتحتش من ${Math.floor((Date.now() - x.last) / 86400000)} يوم</span>
+                <span class="small muted">ماتفتحتش من ${daysAr(Math.floor((Date.now() - x.last) / 86400000))}</span>
             </span>
             <span class="btn small ghost">افتح</span>
         </button>`).join('');
     const staleCard = stale.length ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:4px">
         <div class="col" style="gap:8px">
-            <span class="bold" style="font-size:13.5px">عندك ${stale.length} محاضرة لسه ماتفتحتش من ${STALE_DAYS} أيام</span>
+            <span class="bold" style="font-size:13.5px">عندك ${lecCountAr(stale.length)} لسه ماتفتحتش من ${daysAr(STALE_DAYS)}</span>
             <span class="small muted">أقدمهم:</span>
             ${staleRows}
             <button class="btn small ghost" data-action="nav" data-to="library">افتح المكتبة كلها</button>
