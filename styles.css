@@ -278,11 +278,11 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .blk-n { display:inline-block; width:auto; height:auto; background:none; border-radius:0; color:var(--ink2); font-family:var(--font-en); font-size:12px; font-weight:600; margin:0 0 6px; letter-spacing:.5px; }
 .blk-n::after { content: ''; }
 .blk-en { display:block; font-size:15.5px; line-height:1.8; color:var(--ink); text-align:left; font-weight:400; }
-.blk-ar { display:block; font-size:15px; line-height:2.15; color:var(--ink2); margin-top:8px; text-align:right; }
+.blk-ar { display:block; font-size:16.5px; line-height:2.2; color:#33443F; margin-top:8px; text-align:right; }
 .paper-pt { margin-bottom:24px; }
 .paper-pt-t { font-size:15px; font-weight:600; color:var(--ink); line-height:1.7; text-align:left; }
 .paper-pt-e { font-size:15px; line-height:1.8; color:#3D4E4A; margin-top:5px; text-align:left; font-weight:400; }
-.paper-pt-a { font-size:15px; line-height:2.15; color:var(--ink2); margin-top:6px; text-align:right; }
+.paper-pt-a { font-size:16px; line-height:2.2; color:#33443F; margin-top:6px; text-align:right; }
 
 .paper .term-tap, .paper .term-tap bdi { border-bottom: 0 !important; text-decoration: none !important; }
 .paper .term-tap { color: inherit; }
