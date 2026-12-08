@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.38.2';
+const APP_VERSION = '0.38.3';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2015,8 +2015,8 @@ function viewLecture(lec) {
         ${sugg ? `<div style="margin:10px 0 2px"><span class="small muted" style="display:block;margin-bottom:6px">أسئلة سريعة من المحاضرة</span>${sugg}</div>` : ''}
         ${state.ui.asking ? '<div class="card row"><span class="bold">بيفكر…</span><span class="spinner"></span></div>' : ''}
         <div class="card" style="margin-top:10px">
-            <textarea id="askinput" rows="2" placeholder="اكتب سؤالك…" style="width:100%;border:0;outline:0;font:inherit;resize:none;background:transparent;color:inherit">${esc(state.ui.askPrefill || '')}</textarea>
-            <div class="row" style="justify-content:flex-end"><button class="btn small" data-action="ask-send">ابعت</button></div>
+            <textarea id="askinput" rows="1" placeholder="اكتب سؤالك…" style="width:100%;border:0;outline:0;font:inherit;font-size:15px;line-height:1.9;resize:none;background:transparent;color:inherit;min-height:34px">${esc(state.ui.askPrefill || '')}</textarea>
+            <div class="row" style="justify-content:flex-end;margin-top:2px"><button class="btn" data-action="ask-send">ابعت</button></div>
         </div>`;
     } else if (tab === 'slides') {
         const pages = (d.pages || []);
