@@ -214,10 +214,11 @@ Content rules:
 - key_points: 5-10 items; "term" = short English label, "explanation" = 1-2 English sentences, "ar" = short Egyptian Arabic explanation with an example.
 - flashcards: 6-12 items. "q" and "a" in English, "a_ar" = the answer explained in one short Egyptian Arabic sentence.
 - questions: 5-8 multiple-choice items, 4 English options each; answer_index is the 0-based index of the correct option; "why" = one English sentence, "why_ar" = the same in one short Egyptian Arabic sentence.
+- title_ar: عنوان عربي قصير للمحاضرة، من ٢ لـ ٥ كلمات، بيوصف موضوعها (مثال: «تخدير موضعي — بداية المفعول»). سيب أسماء الأدوية والمصطلحات العلمية بالإنجليزي لو لازم.
 - transcript: the transcript text you received, unchanged.
 
 Reply with JSON only, exact shape:
-{"title":"...","summary":"...","summary_blocks":[{"en":"...","ar":"..."}],"key_points":[{"term":"...","explanation":"...","ar":"..."}],"flashcards":[{"q":"...","a":"...","a_ar":"..."}],"questions":[{"q":"...","options":["..","..","..",".."],"answer_index":0,"why":"...","why_ar":"..."}],"transcript":"..."}`;
+{"title":"...","title_ar":"...","summary":"...","summary_blocks":[{"en":"...","ar":"..."}],"key_points":[{"term":"...","explanation":"...","ar":"..."}],"flashcards":[{"q":"...","a":"...","a_ar":"..."}],"questions":[{"q":"...","options":["..","..","..",".."],"answer_index":0,"why":"...","why_ar":"..."}],"transcript":"..."}`;
 
 // عزل العربي جوه النص الإنجليزي: بنلف كل مقطع عربي (ومعاه الأقواس بتاعته)
 // بـ FSI/PDI (U+2068/U+2069) عشان ما يقلبش ترتيب الأرقام والأقواس اللي جنبه.
@@ -657,6 +658,14 @@ export default {
         await bump(env, `a:${today()}:${device}`);
         return json({ answer: answer.trim() });
       }
+const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعنوان عربي قصير يظهر في التطبيق.
+القواعد:
+- من ٢ لـ ٥ كلمات، عامية مصرية خفيفة أو فصحى بسيطة.
+- يوصف موضوع المحاضرة نفسها مش كلمة عامة زي «محاضرة» أو «ملخص».
+- أسماء الأدوية والأمراض والمصطلحات العلمية تفضل إنجليزي لو محتاجة.
+- مفيش ماركداون ولا علامات تنصيص ولا نقطة في الآخر.
+- رد بالعنوان بس في سطر واحد.`;
+
       if (url.pathname === '/term' && req.method === 'POST') {
         const body = await req.json();
         const device = body.device || req.headers.get('x-device') || 'anon';
@@ -687,6 +696,39 @@ export default {
         if (!meaning.trim()) return json({ error: 'مفيش معنى واضح. جرّب تاني.' }, 502);
         await bump(env, `t:${today()}:${device}`);
         return json({ meaning: meaning.trim().replace(/\*\*/g, '') });
+      }
+      if (url.pathname === '/retitle' && req.method === 'POST') {
+        const body = await req.json();
+        const device = body.device || req.headers.get('x-device') || 'anon';
+        const title = String(body.title || '').slice(0, 300);
+        const summary = String(body.summary || '').slice(0, 1400);
+        const points = (Array.isArray(body.points) ? body.points : []).slice(0, 6).map((x) => String(x || '').slice(0, 200));
+        if (!title && !summary) return json({ error: 'مفيش محتوى.' }, 400);
+        const n = await readCount(env, `n:${today()}:${device}`);
+        if (n >= 80) return json({ error: 'وصلت حد العناوين النهارده.' }, 429);
+        const res = await fetch(`${GROQ}/chat/completions`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${env.GROQ_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: LLM_MODEL,
+            temperature: 0.3,
+            max_tokens: 40,
+            messages: [
+              { role: 'system', content: TITLE_PROMPT },
+              { role: 'user', content: 'العنوان الحالي: ' + title + '\n\nأول المحاضرة:\n' + summary + '\n\nأهم النقط:\n' + points.join('\n') },
+            ],
+          }),
+        });
+        if (!res.ok) {
+          const t = await res.text();
+          return json({ error: 'مش قادر أسمّي المحاضرة دلوقتي (' + res.status + ').', detail: t.slice(0, 200) }, res.status === 429 ? 429 : 502);
+        }
+        const out = await res.json();
+        const raw = (((out.choices || [])[0] || {}).message || {}).content || '';
+        const titleAr = String(raw).replace(/[\r\n]+/g, ' ').replace(/["'`*«»]/g, '').replace(/^محاضرة\s*[:：-]?\s*/, '').trim().slice(0, 70);
+        if (!titleAr) return json({ error: 'مفيش عنوان واضح.' }, 502);
+        await bump(env, `n:${today()}:${device}`);
+        return json({ title_ar: titleAr });
       }
       if (url.pathname === '/compare' && req.method === 'POST') {
         const body = await req.json();

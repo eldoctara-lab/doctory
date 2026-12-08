@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.40.3';
+const APP_VERSION = '0.41.0';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -105,7 +105,7 @@ function todayLabel(ts) {
 
 const state = {
     quota: null,
-    settings: { faculty: '', year: '', autoDeleteAudio: false, warm: false },
+    settings: { faculty: '', year: '', name: '', autoDeleteAudio: false, warm: false },
     lectures: [],
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
@@ -117,7 +117,7 @@ const state = {
     video: { busy: false, pct: 0, stage: '', url: '', err: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', dashPeriod: 'week', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
 };
 
 function loadSettings() {
@@ -173,6 +173,98 @@ function planDaysLeft() {
     const ex = new Date(state.plan.examDate + 'T00:00:00');
     if (isNaN(ex.getTime())) return null;
     return Math.round((ex - t) / 86400000);
+}
+
+/* ---------- الرئيسية: مصدر واحد لكل الأرقام ---------- */
+function readyLectures() {
+    return (state.lectures || []).filter((l) => l && l.status === 'ready');
+}
+function lecCounts(l) {
+    const d = (l && l.data) || {};
+    return {
+        pts: Array.isArray(d.key_points) ? d.key_points.length : 0,
+        cards: Array.isArray(d.flashcards) ? d.flashcards.length : 0,
+        qs: Array.isArray(d.questions) ? d.questions.length : 0,
+    };
+}
+function lecTitle(l) {
+    const d = (l && l.data) || {};
+    const ar = String((l && l.titleAr) || d.title_ar || '').trim();
+    return ar || String((l && l.title) || 'محاضرة');
+}
+function greeting() {
+    const h = new Date().getHours();
+    if (h < 5) return 'لسه صاحي';
+    if (h < 12) return 'صباح الخير';
+    if (h < 17) return 'نهارك سعيد';
+    return 'مساء الخير';
+}
+function dashPeriodRange(p) {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (p === 'week') return start - 6 * 86400000;
+    if (p === 'month') return start - 29 * 86400000;
+    return start;
+}
+function dashPeriodLabel(p) {
+    if (p === 'day') return 'النهارده';
+    if (p === 'month') return 'آخر ٣٠ يوم';
+    return 'آخر ٧ أيام';
+}
+function dashStats(period) {
+    const ready = readyLectures();
+    const from = dashPeriodRange(period);
+    const inP = ready.filter((l) => Number(l.createdAt || 0) >= from);
+    const total = (list) => list.reduce((n, l) => {
+        const c = lecCounts(l);
+        return { lec: n.lec + 1, cards: n.cards + c.cards, qs: n.qs + c.qs };
+    }, { lec: 0, cards: 0, qs: 0 });
+    const tasks = planTasks();
+    const done = tasks.filter((t) => state.plan.done[t.key]).length;
+    return {
+        all: total(ready),
+        per: total(inP),
+        tasks: tasks.length,
+        done,
+        pct: tasks.length ? Math.round((done / tasks.length) * 100) : 0,
+        days: planDaysLeft(),
+    };
+}
+
+/* عنوان عربي قصير للمحاضرات القديمة: مرة واحدة لكل محاضرة */
+const LS_RETITLE = 'doctory.retitle.v1';
+let retitleRan = false;
+function retitleTried() {
+    try { return JSON.parse(localStorage.getItem(LS_RETITLE) || '{}') || {}; } catch (e) { return {}; }
+}
+function retitleMark(id) {
+    const t = retitleTried();
+    t[id] = 1;
+    try { localStorage.setItem(LS_RETITLE, JSON.stringify(t)); } catch (e) { /* ignore */ }
+}
+async function backfillTitles() {
+    if (retitleRan) return;
+    retitleRan = true;
+    const tried = retitleTried();
+    const todo = readyLectures().filter((l) => !l.titleAr && !tried[l.id] && ((l.data && (l.data.summary || (l.data.key_points || []).length))));
+    for (const l of todo.slice(0, 8)) {
+        try {
+            const out = await callApi('/retitle', {
+                title: String(l.title || ''),
+                summary: String((l.data || {}).summary || '').slice(0, 900),
+                points: ((l.data || {}).key_points || []).slice(0, 6).map((p) => String((p.term || '') + ': ' + (p.explanation || '')).slice(0, 160)),
+            });
+            const t = String((out && out.title_ar) || '').trim();
+            retitleMark(l.id);
+            if (t) {
+                l.titleAr = t;
+                saveLectures();
+                if (state.route.name === 'home' || state.route.name === 'library') render();
+            }
+        } catch (e) {
+            break;
+        }
+    }
 }
 
 function loadLectures() {
@@ -1076,89 +1168,107 @@ function statusPill(lec) {
 }
 
 function viewHome() {
-    const recent = state.lectures.filter((l) => l.status === 'ready').slice(0, 4);
-    const list = recent.map((l) => `
-        <button class="card lecture-item" data-action="open" data-id="${l.id}">
-            <span class="col">
-                <span class="name">${rich(l.title)}</span>
-                <span class="small muted">${rich(l.subject || 'محاضرة')} · ${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)}</span>
+    const ready = readyLectures().slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const period = state.ui.dashPeriod || 'week';
+    const st = dashStats(period);
+    const name = String(state.settings.name || '').trim();
+    const initial = name ? name.slice(0, 1) : 'د';
+    const from = dashPeriodRange(period);
+    const recent = ready.filter((l) => Number(l.createdAt || 0) >= from).slice(0, 4);
+    const rows = recent.map((l) => {
+        const c = lecCounts(l);
+        return `<button class="dh-row" data-action="open" data-id="${l.id}">
+            <span class="dh-row-ic">${c.pts}</span>
+            <span class="dh-row-col">
+                <span class="dh-row-t">${rich(lecTitle(l))}</span>
+                <span class="dh-row-m">${c.pts} نقطة · ${c.cards} كارت · ${c.qs} سؤال</span>
             </span>
-            ${statusPill(l)}
-        </button>`).join('');
+            <span class="dh-chev">›</span>
+        </button>`;
+    }).join('');
+
+    const C = 263.9;
+    const pct = st.pct;
+    const off = C * (1 - Math.min(100, Math.max(0, pct)) / 100);
+    let heroSub;
+    if (!st.tasks) heroSub = 'لسه مفيش مهام. سجّل محاضرة والخطة هتتعمل لوحدها.';
+    else if (!st.done) heroSub = 'فاضل ' + st.tasks + ' مهمة في الخطة. خلّص واحدة والرقم بيتحرك.';
+    else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
+
+    const quotaLine = state.quota
+        ? 'استخدامك النهارده: ' + state.quota.used + ' من ' + state.quota.limit + ' محاضرات'
+        : 'الحد المجاني بيتحسب أول ما تفرّغ محاضرة';
 
     return `
-    ${topbar('')}
-    <div class="screen">
+    <div class="screen dash">
         ${updateBanner()}
-        <h1 class="title">إزاي المذاكرة النهارده؟</h1>
-        <p class="sub">سجّل المحاضرة، وارجع تلاقي ملخص وأهم نقاط وكروت وأسئلة.</p>
+        <div class="dh-wrap">
+            <div class="dh-head">
+                <div>
+                    <span class="dh-hello">${greeting()}${name ? '' : ' يا دكتور'}</span>
+                    <span class="dh-name">${esc(name || 'دكتوري')}</span>
+                </div>
+                <div class="dh-ava">${esc(initial)}</div>
+            </div>
 
-        <button class="record-card" data-action="record">
-            <span class="col">
-                <strong>سجّل محاضرة</strong>
-                <span>الشاشة ممكن تتقفل والتسجيل شغال</span>
-            </span>
-            <span class="mic"><i></i></span>
-        </button>
+            <button class="dh-record" data-action="record">
+                <span class="dh-rec-ic"><i></i></span>
+                <span class="dh-rec-col">
+                    <span class="dh-rec-t">سجّل محاضرة</span>
+                    <span class="dh-rec-s">الشاشة ممكن تتقفل والتسجيل شغال</span>
+                </span>
+                <span class="dh-chev">›</span>
+            </button>
 
-        <label class="card row" style="cursor:pointer">
-            <span class="col">
-                <span class="bold" style="font-size:13.5px">أو ارفع ملف صوت</span>
-                <span class="small muted">من مسجّل الصوت في الموبايل</span>
-            </span>
-            <span class="btn small ghost">اختار ملف</span>
-            <input type="file" accept="audio/*" data-action="pick-file" aria-label="اختار ملف صوت" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
-        </label>
-
-        <label class="card row" style="cursor:pointer">
-            <span class="col">
-                <span class="bold" style="font-size:13.5px">أو ارفع PDF واشرحه لي</span>
-                <span class="small muted">ملزمة أو سلايدات، والنص اللي فيها بيتشرح</span>
-            </span>
-            <span class="btn small ghost">اختار PDF</span>
-            <input type="file" accept="application/pdf,.pdf" data-action="pick-pdf" aria-label="اختار ملف PDF" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
-        </label>
-
-        <button class="card row" data-action="nav" data-to="calc" style="width:100%;cursor:pointer;text-align:right;margin-bottom:10px">
-            <span class="col">
-                <span class="bold" style="font-size:13.5px">حاسبة الفاينل</span>
-                <span class="small muted">محتاج كام في الامتحان عشان تنجح أو تجيب تقدير</span>
-            </span>
-            <span class="btn small ghost">احسب</span>
-        </button>
-        <button class="card row" data-action="nav" data-to="exam" style="width:100%;cursor:pointer;text-align:right;margin-bottom:10px">
-            <span class="col">
-                <span class="bold" style="font-size:13.5px">امتحان قديم</span>
-                <span class="small muted">ارفع امتحان سنة فاتت وشوف المتكرر والمتوقع</span>
-            </span>
-            <span class="btn small ghost">افتح</span>
-        </button>
-        <button class="card row" data-action="nav" data-to="plan" style="width:100%;cursor:pointer;text-align:right">
-            <span class="col">
-                <span class="bold" style="font-size:13.5px">خطة المذاكرة</span>
-                <span class="small muted">${planDaysLeft() === null ? 'اكتب تاريخ الامتحان ونعمل لك خطة يومية' : (planDaysLeft() < 0 ? 'التاريخ فات، غيّره' : 'فاضل ' + planDaysLeft() + ' يوم على الامتحان')}</span>
-            </span>
-            <span class="btn small ghost">افتح</span>
-        </button>
-
-        <div class="row" style="margin-top:6px">
-            <span class="bold" style="font-size:13.5px">آخر محاضراتك</span>
-            <span class="small muted">${state.lectures.filter((l) => l.status === 'ready').length} محاضرة جاهزة</span>
-        </div>
-        ${list || '<div class="empty">لسه مفيش محاضرات. اضغط «سجّل محاضرة» وابدأ.</div>'}
-        <div class="card sand">
-            <div class="row">
-                <div class="col">
-                    <span class="bold" style="font-size:13.5px">استخدامك النهارده</span>
-                    <span class="small muted">${state.quota ? `${state.quota.used} من ${state.quota.limit} محاضرات` : 'بيتحسب أول ما تفرّغ محاضرة'}</span>
+            <div class="dh-hero">
+                <div class="dh-ring">
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                        <circle class="dh-ring-bg" cx="50" cy="50" r="42"></circle>
+                        <circle class="dh-ring-fg" cx="50" cy="50" r="42" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"></circle>
+                    </svg>
+                    <span class="dh-ring-num">${pct}%</span>
+                </div>
+                <div class="dh-hero-col">
+                    <span class="dh-hero-h">مهام الخطة</span>
+                    <span class="dh-hero-s">${heroSub}</span>
                 </div>
             </div>
-            ${state.quota && state.quota.used >= state.quota.limit ? `
-            <div class="col" style="gap:8px;margin-top:10px">
-                <span class="small" style="color:var(--red)">خلصت محاضرات النهارده المجانية.</span>
-                <button class="btn" data-action="watch-ad">اتفرج على إعلان وخد محاضرة كمان</button>
-                <span class="small muted">الإعلان بياخد 15 ثانية، وبعدها بتنفتحلك محاضرة زيادة النهارده.</span>
-            </div>` : ''}
+
+            <div class="dh-cap"><span>أرقامك</span><span>${dashPeriodLabel(period)}</span></div>
+            <div class="dh-grid">
+                <div class="dh-tile t1"><span class="dh-n">${st.per.lec}</span><span class="dh-l">محاضرة جاهزة</span></div>
+                <div class="dh-tile t2"><span class="dh-n">${st.per.cards}</span><span class="dh-l">كارت مراجعة</span></div>
+                <div class="dh-tile t3"><span class="dh-n">${st.per.qs}</span><span class="dh-l">سؤال</span></div>
+                <div class="dh-tile t4"><span class="dh-n">${st.days === null ? '—' : st.days}</span><span class="dh-l">${st.days === null ? 'حدّد تاريخ الامتحان' : 'يوم للامتحان'}</span></div>
+            </div>
+
+            <div class="dh-chips">
+                <button class="dh-chip" data-action="nav" data-to="plan">خطة المذاكرة</button>
+                <button class="dh-chip" data-action="nav" data-to="calc">حاسبة الفاينل</button>
+                <button class="dh-chip" data-action="nav" data-to="exam">امتحان قديم</button>
+            </div>
+
+            <div class="dh-cap"><span>آخر المحاضرات</span><button class="dh-more" data-action="nav" data-to="library">المكتبة</button></div>
+            ${rows || '<div class="dh-empty">لسه مفيش محاضرات في الفترة دي. اضغط «سجّل محاضرة» وابدأ.</div>'}
+
+            <div class="dh-up">
+                <button class="dh-up-btn" data-action="record">ارفع ملف صوت</button>
+                <label class="dh-up-btn" style="position:relative;cursor:pointer">ارفع PDF
+                    <input type="file" accept="application/pdf,.pdf" data-action="pick-pdf" aria-label="اختار PDF" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
+                </label>
+                <label class="dh-up-btn" style="position:relative;cursor:pointer">ملف صوت من الجهاز
+                    <input type="file" accept="audio/*" data-action="pick-file" aria-label="اختار ملف صوت" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
+                </label>
+            </div>
+
+            <div class="dh-quota">${quotaLine}</div>
+            ${state.quota && state.quota.used >= state.quota.limit ? `<button class="dh-ad" data-action="watch-ad">اتفرج على إعلان وخد محاضرة كمان</button>` : ''}
+        </div>
+
+        <div class="dh-tabs">
+            <button class="${period === 'day' ? 'on' : ''}" data-action="dash-period" data-p="day">النهارده</button>
+            <button class="${period === 'week' ? 'on' : ''}" data-action="dash-period" data-p="week">الأسبوع</button>
+            <button class="${period === 'month' ? 'on' : ''}" data-action="dash-period" data-p="month">الشهر</button>
         </div>
     </div>
     ${bottomNav('home')}`;
@@ -2184,8 +2294,8 @@ function viewLibrary() {
         ${groups[k].map((l) => `
             <button class="card lecture-item" data-action="open" data-id="${l.id}" style="margin-bottom:8px;width:100%">
                 <span class="col">
-                    <span class="name">${rich(l.title)}</span>
-                    <span class="small muted">${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)} · ${(l.data && l.data.key_points ? l.data.key_points.length : 0)} نقطة</span>
+                    <span class="name">${rich(lecTitle(l))}</span>
+                    <span class="small muted">${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)} · ${lecCounts(l).pts} نقطة</span>
                 </span>
                 ${statusPill(l)}
             </button>`).join('')}
@@ -2686,6 +2796,10 @@ function viewSettings() {
 
         <div class="card">
             <div class="field">
+                <label for="fullname">اسمك</label>
+                <input id="fullname" value="${esc(s.name || '')}" placeholder="محمد" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
+            </div>
+            <div class="field" style="margin-top:10px">
                 <label for="faculty">الكلية</label>
                 <input id="faculty" value="${esc(s.faculty)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
             </div>
@@ -3550,6 +3664,7 @@ function offlineStrip() {
 
 function render() {
     try { document.body.classList.toggle('warm', !!state.settings.warm); } catch (e) { /* ignore */ }
+    try { document.body.classList.toggle('dark-home', state.route && state.route.name === 'home'); } catch (e) { /* ignore */ }
     const r = state.route;
     maybeAutoCollege(r);
     let html = '';
@@ -3813,7 +3928,7 @@ document.addEventListener('click', async (e) => {
         state.ui.term = null;
         render();
     } else if (a === 'plan-done') {
-        state.plan.done[btn.dataset.key] = true;
+        state.plan.done[btn.dataset.key] = Date.now();
         savePlan();
         render();
     } else if (a === 'open-at') {
@@ -3975,9 +4090,13 @@ document.addEventListener('click', async (e) => {
         if (lc) { await pollQueue(lc); toast('بنشوف الطابور…'); }
     } else if (a === 'resume') {
         processLecture(btn.dataset.id, { resume: true });
+    } else if (a === 'dash-period') {
+        state.ui.dashPeriod = btn.dataset.p || 'week';
+        render();
     } else if (a === 'save-profile') {
         state.settings.faculty = (document.getElementById('faculty') || {}).value || '';
         state.settings.year = normYear((document.getElementById('year') || {}).value);
+        state.settings.name = String(((document.getElementById('fullname') || {}).value) || '').trim().slice(0, 40);
         saveSettings();
         toast('اتحفظ');
     } else if (a === 'check-update') {
@@ -4128,6 +4247,7 @@ function boot() {
     state.route = routeFromHash();
     render();
     refreshQuota();
+    setTimeout(() => { backfillTitles(); }, 1500);
     registerSW();
     setInterval(() => { if (state.rec) render(); }, 1000);
     setInterval(() => checkForUpdate(false), 30 * 60 * 1000);
