@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.40.2';
+const APP_VERSION = '0.40.3';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1211,7 +1211,8 @@ function buildMindMap(lec, pts) {
         const parenAr = (raw.match(/[\(（]([^\)）]*[\u0600-\u06FF][^\)）]*)[\)）]/) || [])[1] || '';
         const latin = raw.replace(/\s*[\(（][^\)）]*[\)）]\s*/g, ' ').replace(/[^\x00-\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
         const expl = String((p && p.explanation) || '').replace(/\s+/g, ' ').trim();
-        let ar = (expl && /[\u0600-\u06FF]/.test(expl)) ? expl : (parenAr || raw);
+        const arSrc = String((p && p.ar) || '').replace(/[\u2068\u2069]/g, '').trim();
+        let ar = (arSrc && /[\u0600-\u06FF]/.test(arSrc)) ? arSrc : ((expl && /[\u0600-\u06FF]/.test(expl)) ? expl : (parenAr || raw));
         ar = ar.split(' ').filter(Boolean).slice(0, 7).join(' ');
         const arLines = wrapText(ar, 15, 2);
         const enLines = latin ? wrapText(latin, 20, 1) : [];
