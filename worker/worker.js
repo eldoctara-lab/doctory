@@ -572,14 +572,32 @@ export default {
         if (dur > MAX_AUDIO_SEC) {
           return json({ error: 'أقصى مدة للرفع الواحد ' + Math.round(MAX_AUDIO_SEC / 60) + ' دقيقة. قسّم المحاضرة لجزئين وارفع كل جزء لوحده.' }, 413);
         }
-        const buf = await req.arrayBuffer();
+        const ctype = String(req.headers.get('content-type') || '');
+        let buf;
+        let mpType = '';
+        if (/^multipart\/form-data/i.test(ctype)) {
+          // بعض العملاء بيرفعوا FormData: بنفك الظرف وناخد الملف جواه بدل ما نخزّن الـ multipart كأنه صوت.
+          try {
+            const fd = await req.formData();
+            let file = fd.get('file') || fd.get('audio') || fd.get('upload');
+            if (!file || typeof file.arrayBuffer !== 'function') {
+              for (const v of fd.values()) { if (v && typeof v.arrayBuffer === 'function') { file = v; break; } }
+            }
+            buf = file ? await file.arrayBuffer() : new ArrayBuffer(0);
+            mpType = (file && file.type) || '';
+          } catch (e) {
+            buf = new ArrayBuffer(0);
+          }
+        } else {
+          buf = await req.arrayBuffer();
+        }
         if (!buf.byteLength) return json({ error: 'مفيش صوت مرفوع.' }, 400);
         // نفس الملف بالبايت اتحوّل قبل كده؟ بنرجّع التفريغ المحفوظ من غير ما ناخد من الحد.
         const audioHash = await sha256Hex(new Uint8Array(buf));
         const audioKey = audioHash ? 'tr:' + audioHash : '';
         const hitText = await cacheGetText(env, audioKey);
         if (hitText) return json({ text: hitText, cached: true, sid: sid || '' });
-        const type = req.headers.get('x-mime') || 'audio/webm';
+        const type = mpType || req.headers.get('x-mime') || 'audio/webm';
         const jobId = String(req.headers.get('x-job') || '').slice(0, 60) || ('job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
         const partNo = Number(req.headers.get('x-part') || '0') || 0;
         let tr = null;
