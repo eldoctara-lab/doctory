@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.37.0';
+const APP_VERSION = '0.37.1';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1180,6 +1180,85 @@ function viewRecord() {
     </div>`;
 }
 
+const MM_COLORS = ['#0E7C6B', '#C9762A', '#3B6EA5', '#7A5AA6', '#A8453B', '#2F8F5B', '#9A7B1E', '#4A6FA5', '#B0563F', '#2C7A72'];
+
+// خريطة ذهنية: مركز + فروع على محيط بيضاوي، وصلات منحنية، مفيش تراكب، والخط بيكبر مع القرب من المركز.
+function buildMindMap(lec, pts) {
+    const items = pts.map((p, i) => {
+        const term = String((p && p.term) || ('نقطة ' + (i + 1))).replace(/\s+/g, ' ').trim();
+        const words = term.split(' ').filter(Boolean);
+        const short = words.length > 4 ? words.slice(0, 4).join(' ') : term;
+        const fs = 17;
+        const lines = wrapText(short, 15, 3);
+        const widest = Math.max.apply(null, lines.map((l) => l.length).concat([4]));
+        const w = Math.min(150, Math.max(92, Math.round(widest * fs * 0.56 + 24)));
+        const h = Math.round(18 + lines.length * fs * 1.32);
+        return { i: i, lines: lines, fs: fs, w: w, h: h, color: MM_COLORS[i % MM_COLORS.length], x: 0, y: 0 };
+    });
+    const n = items.length;
+    const theta = (Math.PI * 2) / n;
+    const rad = (it) => 0.5 * Math.hypot(it.w, it.h);
+    let R = 0;
+    for (let i = 0; i < n; i++) {
+        const a = items[i], b = items[(i + 1) % n];
+        const need = (rad(a) + rad(b) + 16) / (2 * Math.sin(theta / 2));
+        if (need > R) R = need;
+    }
+    const maxRad = Math.max.apply(null, items.map(rad).concat([40]));
+    R = Math.max(R, maxRad + 96);
+    const RX = R * 1.0;
+    const RY = R * 1.12;
+    items.forEach((it, i) => {
+        const ang = theta * i - Math.PI / 2;
+        it.ang = ang;
+        it.x = Math.cos(ang) * RX;
+        it.y = Math.sin(ang) * RY;
+    });
+    const CR = 62;
+    const titleWords = String(lec.title || 'المحاضرة').split(/\s+/).filter(Boolean);
+    const cTitle = titleWords.length > 5 ? titleWords.slice(0, 4).join(' ') : String(lec.title || 'المحاضرة');
+    const cLines = wrapText(cTitle, 12, 3);
+    const cFs = 19;
+    const cLh = Math.round(cFs * 1.3);
+    let minX = -CR - 10, maxX = CR + 10, minY = -CR - 10, maxY = CR + 10;
+    items.forEach((it) => {
+        minX = Math.min(minX, it.x - it.w / 2); maxX = Math.max(maxX, it.x + it.w / 2);
+        minY = Math.min(minY, it.y - it.h / 2); maxY = Math.max(maxY, it.y + it.h / 2);
+    });
+    const pad = 18;
+    const W = Math.round(maxX - minX + pad * 2);
+    const H = Math.round(maxY - minY + pad * 2);
+    const ox = -minX + pad, oy = -minY + pad;
+    const edges = items.map((it) => {
+        const dx = it.x, dy = it.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        const sx = ox + ux * (CR - 4), sy = oy + uy * (CR - 4);
+        const ex = ox + it.x - ux * (it.w * 0.34), ey = oy + it.y - uy * (it.h * 0.34);
+        const c1x = sx + (ex - sx) * 0.42 + (-uy) * 26, c1y = sy + (ey - sy) * 0.42 + (ux) * 26;
+        const c2x = sx + (ex - sx) * 0.72 + (-uy) * 14, c2y = sy + (ey - sy) * 0.72 + (ux) * 14;
+        return `<path d="M${sx.toFixed(1)},${sy.toFixed(1)} C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}" fill="none" stroke="${it.color}" stroke-width="2.4" stroke-linecap="round" opacity="0.55" />`;
+    }).join('');
+    const nodes = items.map((it) => {
+        const cx = ox + it.x, cy = oy + it.y;
+        const lines = it.lines;
+        const lh = Math.round(it.fs * 1.32);
+        const y0 = cy - ((lines.length - 1) * lh) / 2 + it.fs * 0.34;
+        const txt = lines.map((ln, k) => `<tspan x="${cx.toFixed(1)}" dy="${k === 0 ? 0 : lh}">${esc(ln)}</tspan>`).join('');
+        return `<g data-action="map-node" data-i="${it.i}" style="cursor:pointer">
+            <rect x="${(cx - it.w / 2).toFixed(1)}" y="${(cy - it.h / 2).toFixed(1)}" width="${it.w}" height="${it.h}" rx="${Math.min(16, it.h / 2)}" fill="${it.color}14" stroke="${it.color}" stroke-width="1.6" />
+            <text x="${cx.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="middle" font-size="${it.fs}" font-weight="600" fill="#1C2A24">${txt}</text>
+        </g>`;
+    }).join('');
+    const ccx = ox, ccy = oy;
+    const center = `<g>
+        <circle cx="${ccx}" cy="${ccy}" r="${CR + 6}" fill="#0E7C6B" opacity="0.10" />
+        <circle cx="${ccx}" cy="${ccy}" r="${CR}" fill="#0E7C6B" />
+        <text x="${ccx}" y="${(ccy - ((cLines.length - 1) * cLh) / 2 + cFs * 0.34).toFixed(1)}" text-anchor="middle" font-size="${cFs}" font-weight="700" fill="#FFFDF7">${cLines.map((ln, k) => `<tspan x="${ccx}" dy="${k === 0 ? 0 : cLh}">${esc(ln)}</tspan>`).join('')}</text>
+    </g>`;
+    return { W: W, H: H, svg: edges + center + nodes };
+}
+
 function wrapText(t, per, maxLines) {
     const words = String(t || '').split(/\s+/).filter(Boolean);
     const lines = [];
@@ -1206,22 +1285,26 @@ function saveMindMap() {
     const svg = document.getElementById('mindmap');
     if (!svg) { toast('مفيش خريطة أتصورها.'); return; }
     try {
+        const vb = (svg.getAttribute('viewBox') || '0 0 800 800').split(/\s+/).map(Number);
+        const vw = vb[2] || 800, vh = vb[3] || 800;
+        const scale = Math.min(3, Math.max(1.6, 1600 / Math.max(vw, vh)));
+        const outW = Math.round(vw * scale), outH = Math.round(vh * scale);
         const clone = svg.cloneNode(true);
         clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        clone.setAttribute('width', '1800');
-        clone.setAttribute('height', '1800');
+        clone.setAttribute('width', String(outW));
+        clone.setAttribute('height', String(outH));
         const str = new XMLSerializer().serializeToString(clone);
         const blob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = 1800;
-            canvas.height = 1800;
+            canvas.width = outW;
+            canvas.height = outH;
             const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(0, 0, 1800, 1800);
-            ctx.drawImage(img, 0, 0, 1800, 1800);
+            ctx.fillStyle = '#FBF6EC';
+            ctx.fillRect(0, 0, outW, outH);
+            ctx.drawImage(img, 0, 0, outW, outH);
             URL.revokeObjectURL(url);
             canvas.toBlob((png) => {
                 if (!png) { toast('مش قادر أصوّر الخريطة.'); return; }
@@ -1677,57 +1760,22 @@ function viewLecture(lec) {
                 <button class="btn" data-action="compare" data-id="${lec.id}">اعمل الجدول</button></div></div>`;
         }
     } else if (tab === 'map') {
-        const pts = (d.key_points || []).slice(0, 8);
+        const pts = (d.key_points || []).slice(0, 10);
         if (!pts.length) {
             body = '<div class="empty">مفيش نقاط كفاية لعمل خريطة. راجع المحاضرة الأول.</div>';
         } else {
-            const NR = 76, RX = 215, RY = 175;
-            const W = RX * 2 + NR * 2 + 40, H = RY * 2 + NR * 2 + 40;
-            const cx = W / 2, cy = H / 2;
-            const shortTerm = (t) => {
-                const w = String(t || '').split(/\s+/).filter(Boolean);
-                return w.slice(0, 4).join(' ');
-            };
-            const branches = pts.map((p, i2) => {
-                const ang = (Math.PI * 2 * i2) / pts.length - Math.PI / 2;
-                return { i: i2, bx: cx + Math.cos(ang) * RX, by: cy + Math.sin(ang) * RY, term: shortTerm(p.term) || ('نقطة ' + (i2 + 1)) };
-            });
-            const edges = branches.map((b) => `<line x1="${cx}" y1="${cy}" x2="${b.bx}" y2="${b.by}" stroke="#DCD9D0" stroke-width="1.5" />`).join('');
-            const fitSize = (lines, maxW, cap) => {
-                const longest = Math.max.apply(null, lines.map((l) => l.length).concat([1]));
-                return Math.max(12, Math.min(cap, Math.floor(maxW / (0.56 * longest))));
-            };
-            const nodes = branches.map((b) => {
-                const lines = wrapText(b.term, 12, 3);
-                const size = fitSize(lines, NR * 1.62, 20);
-                const lh = Math.round(size * 1.28);
-                return `<g data-action="map-node" data-i="${b.i}" style="cursor:pointer">
-                <circle cx="${b.bx}" cy="${b.by}" r="${NR}" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1" />
-                ${svgLines(lines, b.bx, b.by - ((lines.length - 1) * lh) / 2 + size * 0.34, lh, size, 600, '#111A18')}
-            </g>`;
-            }).join('');
+            const mm = buildMindMap(lec, pts);
             const sc = state.ui.mapScale || 1;
-            body = `<div style="padding:0;overflow:auto;max-height:66vh;-webkit-overflow-scrolling:touch">
-                <svg id="mindmap" viewBox="0 0 ${W} ${H}" style="width:${Math.round(100 * sc)}%;max-width:none;height:auto;display:block">
-                    <rect width="${W}" height="${H}" fill="#FFFFFF" />
-                    ${edges}
-                    <circle cx="${cx}" cy="${cy}" r="88" fill="#0E7C6B" />
-                    ${(() => {
-                        const words = String(lec.title || 'المحاضرة').split(/\s+/).filter(Boolean);
-                        const shortT = words.length > 4 ? words.slice(0, 3).join(' ') : String(lec.title || 'المحاضرة');
-                        const cLines = wrapText(shortT, 12, 3);
-                        const cSize = fitSize(cLines, 88 * 1.55, 21);
-                        const cLh = Math.round(cSize * 1.3);
-                        return svgLines(cLines, cx, cy - ((cLines.length - 1) * cLh) / 2 + cSize * 0.34, cLh, cSize, 600, '#FFFFFF');
-                    })()}
-                    ${nodes}
+            body = `<div class="mindmap-wrap">
+                <svg id="mindmap" viewBox="0 0 ${mm.W} ${mm.H}" width="${Math.round(mm.W * sc)}" height="${Math.round(mm.H * sc)}" style="display:block;margin:0 auto;max-width:none">
+                    ${mm.svg}
                 </svg>
             </div>
-            <p class="hint" style="text-align:center;margin:8px 2px 0">دوس على أي دايرة تشوف شرح النقطة.</p>
+            <p class="hint" style="text-align:center;margin:10px 2px 0">دوس على أي فرع تشوف شرحه، ولو مش واضح كبّر.</p>
             <div class="row" style="gap:8px;margin-top:8px">
                 <button class="btn small ghost" data-action="map-in">تكبير +</button>
                 <button class="btn small ghost" data-action="map-out">تصغير −</button>
-                <button class="btn small" data-action="map-save">صوّر الماب</button>
+                <button class="btn small" data-action="map-save">نزّل الخريطة صورة</button>
             </div>`;
         }
     } else if (tab === 'cards') {

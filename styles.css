@@ -311,7 +311,8 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .blk-n { flex: none; min-width: 14px; text-align: left; font-family: var(--font-en); font-size: 12px; font-weight: 500; color: var(--ink2); }
 .paper-pt-h { display: flex; align-items: baseline; gap: 8px; direction: ltr; }
 
-#mindmap text { font-family: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
+#mindmap text { font-family: 'Marhey', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
+.mindmap-wrap { overflow: auto; -webkit-overflow-scrolling: touch; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 6px; }
 
 /* ---------- وضع مريح للعين ---------- */
 body.warm { --page: #F7F1E7; --sand: #F3EADC; --line: #E6D9C6; --ink: #1E2A25; --ink2: #6A5C4E; background: #F7F1E7; }
