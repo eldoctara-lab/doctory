@@ -84,7 +84,7 @@ async function notifyQueueIssue(env, meta) {
           '- at (UTC): ' + new Date(meta.ts).toISOString(),
           '- reason: ' + (meta.reason || '-'),
           '- age at filing: 0h',
-        ].join('\n'),
+        ].concat(Array.isArray(meta.extra) ? meta.extra : []).join('\n'),
       }),
       signal: ctl.signal,
     });
@@ -113,11 +113,12 @@ async function enqueueTtsOnce(env, text, voice, lang, reason) {
   return id;
 }
 
-async function enqueueReq(env, kind, payload, reason, device) {
+async function enqueueReq(env, kind, payload, reason, device, extra) {
   if (!env.COUNTER) return '';
   const id = 'rq-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const ts = Date.now();
   const meta = { id, kind: String(kind || '').slice(0, 20), ts, device: String(device || 'anon').slice(0, 40), reason: String(reason || '').slice(0, 120) };
+  if (Array.isArray(extra) && extra.length) meta.extra = extra.slice(0, 8).map((x) => String(x).slice(0, 300));
   try {
     await env.COUNTER.put('rq:' + id, JSON.stringify({ ...meta, payload: payload || null }), { expirationTtl: QUEUE_TTL });
     await env.COUNTER.put('rqidx:' + ts + ':' + id, JSON.stringify(meta), { expirationTtl: QUEUE_TTL });
@@ -884,6 +885,33 @@ export default {
         if (env.COUNTER) { try { await env.COUNTER.put(ck, out.buffer, { expirationTtl: 604800 }); } catch (e) { /* ignore */ } }
         return new Response(out.buffer, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
       }
+      if (url.pathname === '/tts-job' && req.method === 'POST') {
+        // طلب صوت كامل (سكريبت فيديو أو قراءة ملخص) لما كوتا Gemini تخلص: بيتسجل في الطابور بنصه الكامل.
+        const b = await req.json().catch(() => null);
+        if (!b) return json({ error: 'مفيش بيانات.' }, 400);
+        const text = String(b.text || '').trim().slice(0, 20000);
+        if (text.length < 20) return json({ error: 'النص قصير.' }, 400);
+        const lang = String(b.lang || 'ar').slice(0, 12);
+        const voice = String(b.voice || 'Puck').slice(0, 24);
+        const lecture = String(b.lecture || '').slice(0, 60);
+        const title = String(b.title || '').slice(0, 120);
+        const kind = String(b.kind || 'video').slice(0, 12);
+        const estSec = Math.round(text.length / 13);
+        const dedupe = 'qtts2:' + shortHash(lecture + '|' + kind + '|' + text);
+        let seen = null;
+        try { seen = await env.COUNTER.get(dedupe); } catch (e) { seen = null; }
+        if (seen) return queuedReply(seen, { chars: text.length, estSec });
+        const id = await enqueueReq(env, 'tts', { text, lang, voice, lecture, title, kind, chars: text.length, estSec }, 'gemini_quota', b.device || 'tts', [
+          '- lecture: ' + (lecture || '-'),
+          '- lecture title: ' + (title || '-'),
+          '- output: ' + kind,
+          '- lang: ' + lang + ' · voice: ' + voice,
+          '- chars: ' + text.length + ' · est duration: ~' + estSec + 's',
+          '- النص الكامل محفوظ في مدخل الطابور نفسه (KV) ومش بينزل هنا عشان الريبو عام.',
+        ]);
+        if (id && env.COUNTER) { try { await env.COUNTER.put(dedupe, id, { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ } }
+        return queuedReply(id, { chars: text.length, estSec });
+      }
       if (url.pathname === '/tts2') {
         // صوت Gemini: عربي طبيعي. محتاج GEMINI_API_KEY في أسرار الـworker.
         const text = String(url.searchParams.get('text') || '').slice(0, 800).trim();
@@ -918,6 +946,8 @@ export default {
           const msg = (j && j.error && String(j.error.message || '')) || '';
           const quota = r.status === 429 || r.status === 403 || r.status >= 500 || /quota|resource_exhausted|exceed|rate limit/i.test(msg);
           if (quota) {
+            // noq=1: العميل هيسجّل الطلب كامل بنصه في /tts-job، فمش بنسجّل قصاصة قصاصة.
+            if (url.searchParams.get('noq') === '1') return queuedReply('', { voice, lang });
             const qid = await enqueueTtsOnce(env, text, voice, lang, 'gemini_' + r.status);
             return queuedReply(qid, { voice, lang });
           }

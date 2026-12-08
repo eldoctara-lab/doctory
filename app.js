@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.35.0';
+const APP_VERSION = '0.36.0';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2686,6 +2686,27 @@ async function ttsFetch(url) {
     return r;
 }
 
+async function queueTtsJob(opts) {
+    try {
+        const lec = (state.lectures || []).find((l) => l && l.id === ((state.route && state.route.id) || '')) || null;
+        const r = await fetch(API_BASE + '/tts-job', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                text: String(opts.text || '').slice(0, 20000),
+                lang: opts.lang || 'ar',
+                voice: TTS_VOICE,
+                lecture: (state.route && state.route.id) || '',
+                title: (lec && lec.title) || '',
+                kind: opts.kind || 'video',
+                device: deviceId(),
+            }),
+        });
+        const d = await r.json().catch(() => null);
+        return (d && d.queueId) || '';
+    } catch (e) { return ''; }
+}
+
 async function fetchTtsBuffer(text) {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     const segs = splitByLang(text);
@@ -2694,7 +2715,13 @@ async function fetchTtsBuffer(text) {
         const parts = splitForTts(segs[i].text, 190);
         for (let k = 0; k < parts.length; k++) {
             const lang = segs[i].lang === 'ar' ? 'ar' : 'en';
-            const r = await ttsFetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + lang + '&text=' + encodeURIComponent(parts[k]));
+            let r;
+            try {
+                r = await ttsFetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + lang + '&noq=1&text=' + encodeURIComponent(parts[k]));
+            } catch (e) {
+                if (e && e.queued) { try { await ac.close(); } catch (e2) { /* ignore */ } await queueTtsJob({ text: clean, lang: 'ar+en', kind: 'read' }); }
+                throw e;
+            }
             if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية.'); }
             const ab = await r.arrayBuffer();
             const b = await ac.decodeAudioData(ab.slice(0));
@@ -2806,8 +2833,12 @@ async function ttsBufferFor(text, lang, ac) {
     const parts = chunkText(text, 190);
     const bufs = [];
     for (const p of parts) {
-        const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(p);
-        const r = await ttsFetch(url);
+        const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (lang === 'en' ? 'en' : 'ar') + '&noq=1&text=' + encodeURIComponent(p);
+        let r;
+        try { r = await ttsFetch(url); } catch (e) {
+            if (e && e.queued) await queueTtsJob({ text, lang: lang === 'en' ? 'en' : 'ar', kind: 'video' });
+            throw e;
+        }
         if (!r.ok) throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية.');
         const ab = await r.arrayBuffer();
         bufs.push(await ac.decodeAudioData(ab));
@@ -2830,7 +2861,7 @@ async function buildSlideAudio(segments, onProgress) {
         while (next < jobs.length) {
             const k = next++;
             const job = jobs[k];
-            const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (job.lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(job.piece);
+            const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (job.lang === 'en' ? 'en' : 'ar') + '&noq=1&text=' + encodeURIComponent(job.piece);
             const r = await ttsFetch(url);
             if (!r.ok) throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية.');
             const ab = await r.arrayBuffer();
@@ -2839,7 +2870,15 @@ async function buildSlideAudio(segments, onProgress) {
             if (onProgress) onProgress(doneCount, jobs.length);
         }
     };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    try {
+        await Promise.all([worker(), worker(), worker(), worker()]);
+    } catch (e) {
+        if (e && e.queued) {
+            const full = segments.map((sg) => String(sg.text || '').trim()).filter(Boolean).join('\n');
+            await queueTtsJob({ text: full, lang: 'ar+en', kind: 'video' });
+        }
+        throw e;
+    }
     const decoded = segments.map((seg) => ({ seg, bufs: [], dur: 0 }));
     got.slice().sort((x, y) => (x.si - y.si) || (x.pi - y.pi)).forEach((g) => {
         decoded[g.si].bufs.push(g.buf);
@@ -2909,17 +2948,6 @@ async function makeExplainVideo(lec) {
         const W = land ? 1280 : 720;
         const H = land ? 720 : 1280;
         const FPS = 24;
-        // فحص سريع للصوت قبل ما نضيّع دقايق في كتابة السكريبتات
-        try {
-            const pr = await ttsFetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=ar&text=' + encodeURIComponent('اختبار'));
-            if (!pr.ok) throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية، أو اسمع المحاضرة من تاب الملخص بصوت جهازك.');
-        } catch (e) {
-            const msg = (e && (e.queued || (e.message && e.message.indexOf('الطابور') > -1))) ? TTS_QUEUED_MSG
-                : ((e && e.message) ? e.message : 'مش قادر أوصل لخدمة الصوت دلوقتي. اتأكد من النت وجرّب تاني.');
-            state.video = { busy: false, pct: 0, stage: '', url: '', err: msg, orient: wantOrient };
-            render();
-            return;
-        }
         const plan = [];
         for (let i = 0; i < slides.length; i++) {
             state.video.stage = 'بيكتب سكريبت السلايد ' + (i + 1) + ' من ' + slides.length;
