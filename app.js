@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.38.0';
+const APP_VERSION = '0.38.1';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1165,6 +1165,29 @@ function viewHome() {
     ${bottomNav('home')}`;
 }
 
+function viewRecordIdle() {
+    return `${topbar('تسجيل محاضرة', 'home')}
+    <div class="screen">
+        <h1 class="title">سجّل محاضرة</h1>
+        <p class="sub">دوس على الزرار وسيب الموبايل جانبك. أول ما توقف هتلاقي الملخص والنقط والكروت والأسئلة جاهزين.</p>
+        <button class="record-card" data-action="record-idle">
+            <span class="col">
+                <strong>ابدأ التسجيل</strong>
+                <span>الشاشة ممكن تتقفل والتسجيل شغال</span>
+            </span>
+            <span class="mic"><i></i></span>
+        </button>
+        <div class="card sand" style="margin-top:14px">
+            <div class="col" style="gap:6px">
+                <span class="bold">قبل ما تبدأ</span>
+                <span class="small muted">١) اقفل إشعارات الموبايل. ٢) اقعد قريب من المحاضر. ٣) صوّر السلايدات بعد المحاضرة لو فيه سلايدات.</span>
+            </div>
+        </div>
+        <button class="btn ghost" data-action="nav" data-to="home" style="margin-top:14px">رجوع للرئيسية</button>
+    </div>
+    ${bottomNav('home')}`;
+}
+
 function viewRecord() {
     const secs = state.rec ? Math.floor((Date.now() - state.rec.startedAt) / 1000) : 0;
     return `
@@ -1602,6 +1625,29 @@ function slideChips(html) {
     });
 }
 
+async function runCompare(lec) {
+    if (!lec) return;
+    const d = lec.data || {};
+    const text = [
+        d.summary || '',
+        (d.key_points || []).map((k) => (k.term || '') + ': ' + (k.explanation || '')).join('\n'),
+        String(d.transcript || '').slice(0, 8000),
+    ].join('\n').slice(0, 12000);
+    state.ui.compareLoading = true;
+    state.ui.compareError = '';
+    render();
+    try {
+        const out = await callApi('/compare', { text });
+        lec.data = Object.assign({}, d, { tables: out.tables || [] });
+        saveLectures();
+        state.ui.compareLoading = false;
+    } catch (err) {
+        state.ui.compareLoading = false;
+        state.ui.compareError = (err && err.message) || 'مش قادر أعمل الجدول دلوقتي. جرّب تاني.';
+    }
+    render();
+}
+
 function viewLecture(lec) {
     const tab = state.route.tab || 'summary';
     const d = lec.data || {};
@@ -1737,6 +1783,11 @@ function viewLecture(lec) {
         <button class="btn small" data-action="pdf" data-id="${lec.id}" style="width:100%;margin-top:10px">نزّل PDF</button>`;
     } else if (tab === 'compare') {
         const tables = d.tables || null;
+        if (!tables && !state.ui.compareLoading && !state.ui.compareError && state.ui.compareAuto !== lec.id) {
+            state.ui.compareAuto = lec.id;
+            state.ui.compareLoading = true;
+            setTimeout(() => { const l = state.lectures.find((x) => x.id === lec.id); if (l) runCompare(l); }, 80);
+        }
         if (state.ui.compareLoading) {
             body = `<div class="card sand"><div class="row"><span class="bold">بجمع الفروق في جدول…</span><span class="spinner"></span></div>
                 <p class="small muted" style="margin:8px 0 0">ثواني، بشوف الحاجات اللي بتتلخبط في المحاضرة.</p></div>`;
@@ -2494,6 +2545,34 @@ function viewExam() {
     ${bottomNav('home')}`;
 }
 
+function recentSearches() {
+    try { return JSON.parse(localStorage.getItem('doctory.recentSearch') || '[]').filter((x) => typeof x === 'string'); } catch (e) { return []; }
+}
+function pushRecentSearch(q) {
+    const v = String(q || '').trim();
+    if (v.length < 2) return;
+    const list = recentSearches().filter((x) => x !== v);
+    list.unshift(v);
+    try { localStorage.setItem('doctory.recentSearch', JSON.stringify(list.slice(0, 6))); } catch (e) { /* ignore */ }
+}
+function searchHints() {
+    const recent = recentSearches();
+    const sugg = [];
+    (state.lectures || []).forEach((l) => {
+        const d = l.data || {};
+        (d.key_points || []).forEach((p) => {
+            const t = String((p && p.term) || '').trim();
+            if (t && t.length < 40 && sugg.indexOf(t) < 0) sugg.push(t);
+        });
+    });
+    const chip = (q, cls) => `<button class="chip ${cls || ''}" data-action="search-go" data-q="${esc(q)}">${esc(q)}</button>`;
+    return `<div class="col" style="gap:16px">
+        ${recent.length ? `<div class="col" style="gap:8px"><span class="small muted">آخر بحث</span><div class="row wrap" style="gap:8px">${recent.map((q) => chip(q, 'on')).join('')}</div></div>` : ''}
+        ${sugg.length ? `<div class="col" style="gap:8px"><span class="small muted">جرّب من محاضراتك</span><div class="row wrap" style="gap:8px">${sugg.slice(0, 8).map((q) => chip(q)).join('')}</div></div>` : ''}
+        <div class="empty">ابحث في الملخصات والنقط والكروت والأسئلة والنصوص بتاعة كل محاضراتك.</div>
+    </div>`;
+}
+
 function viewSearch() {
     const q = (state.ui.search || '').trim();
     const low = (t) => String(t).toLowerCase();
@@ -2513,7 +2592,7 @@ function viewSearch() {
     <div class="screen">
         <input id="searchinput" placeholder="اكتب كلمة… مثلاً sodium channels" value="${esc(q)}" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;background:var(--paper);box-sizing:border-box" />
         ${q ? (hits.length ? `<div class="small muted" style="margin:12px 2px">${hits.length} نتيجة في ${state.lectures.filter((l) => l.status === 'ready').length} محاضرة</div>${list}` : '<div class="empty">مفيش نتائج. جرّب كلمة تانية.</div>')
-        : '<div class="empty">ابحث في الملخصات والنقط والكروت والأسئلة والنصوص بتاعة كل محاضراتك.</div>'}
+        : searchHints()}
     </div>
     ${bottomNav('search')}`;
 }
@@ -3403,7 +3482,7 @@ function render() {
     const r = state.route;
     maybeAutoCollege(r);
     let html = '';
-    if (r.name === 'record' && state.rec) html = viewRecord();
+    if (r.name === 'record') html = state.rec ? viewRecord() : viewRecordIdle();
     else if (r.name === 'settings') html = viewSettings();
     else if (r.name === 'search') html = viewSearch();
     else if (r.name === 'library') html = viewLibrary();
@@ -3658,25 +3737,14 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'compare') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (!lec) return;
-        const d = lec.data || {};
-        const text = [
-            d.summary || '',
-            (d.key_points || []).map((k) => (k.term || '') + ': ' + (k.explanation || '')).join('\n'),
-            String(d.transcript || '').slice(0, 8000),
-        ].join('\n').slice(0, 12000);
-        state.ui.compareLoading = true;
-        state.ui.compareError = '';
+        await runCompare(lec);
+    } else if (a === 'search-go') {
+        state.ui.search = btn.dataset.q || '';
         render();
-        try {
-            const out = await callApi('/compare', { text });
-            lec.data = Object.assign({}, d, { tables: out.tables || [] });
-            saveLectures();
-            state.ui.compareLoading = false;
-        } catch (err) {
-            state.ui.compareLoading = false;
-            state.ui.compareError = (err && err.message) || 'مش قادر أعمل الجدول دلوقتي. جرّب تاني.';
-        }
-        render();
+        const si = document.getElementById('searchinput');
+        if (si) { si.focus(); try { si.setSelectionRange(si.value.length, si.value.length); } catch (e) { /* ignore */ } }
+    } else if (a === 'record-idle') {
+        await startRecording();
     } else if (a === 'term-close') {
         if (e.target.closest('[data-stop]') && e.target !== btn) return;
         state.ui.term = null;
@@ -3686,6 +3754,7 @@ document.addEventListener('click', async (e) => {
         savePlan();
         render();
     } else if (a === 'open-at') {
+        pushRecentSearch(state.ui.search);
         const id = btn.dataset.id;
         const tab = btn.dataset.tab || 'summary';
         state.route = { name: 'lecture', id, tab };

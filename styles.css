@@ -357,3 +357,17 @@ body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 
 /* عناوين الإنجليزي بخط سيرِف زي عيّنة محمد، والعربي بيرجع لخط الإيد */
 h1.title, h2, .paper-title { font-family: 'Playfair Display', 'Aref Ruqaa', serif; }
+
+.chip {
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 8px 13px;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    cursor: pointer;
+}
+.chip.on { background: var(--sand); border-color: var(--sand); }
+.row.wrap { flex-wrap: wrap; }
