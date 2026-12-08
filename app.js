@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.11';
+const APP_VERSION = '0.41.12';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -4313,7 +4313,6 @@ document.addEventListener('click', async (e) => {
         state.lectures = [];
         loadLectures();
     loadPlan();
-    loadSrs();
         saveLectures();
         state.route = { name: 'home', id: null, tab: 'summary' };
         render();
@@ -4444,6 +4443,8 @@ window.addEventListener('hashchange', () => {
 function boot() {
     loadSettings();
     loadLectures();
+    loadPlan();
+    loadSrs();
     loadCalc();
     state.route = routeFromHash();
     render();
