@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.18';
+const APP_VERSION = '0.41.19';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2430,7 +2430,7 @@ function viewGroup() {
     return `${topbar('مذاكرة جماعية', 'library')}
     <div class="screen">
         <h1 class="title">مذاكرة جماعية</h1>
-        <p class="sub">أسئلة مادة «${esc(subject)}» من محاضرات زمايلك في نفس الكلية. جاوب وشوف نسبتك مقارنة بيهم.</p>
+        <p class="sub">${subject ? `أسئلة مادة «${esc(subject)}» من محاضرات زمايلك في نفس الكلية. جاوب وشوف نسبتك مقارنة بيهم.` : 'أسئلة من محاضرات زمايلك في نفس الكلية. جاوب وشوف نسبتك مقارنة بيهم.'}</p>
         ${body}
     </div>
     ${bottomNav('library')}`;
