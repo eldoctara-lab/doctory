@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.19';
+const APP_VERSION = '0.41.20';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1292,7 +1292,9 @@ function viewHome() {
     const name = String(state.settings.name || '').trim();
     const initial = name ? name.slice(0, 1) : 'د';
     const from = dashPeriodRange(period);
-    const recent = ready.filter((l) => Number(l.createdAt || 0) >= from).slice(0, 4);
+    const stale = staleLectures(STALE_DAYS);
+    const staleIds = stale.map((x) => x.lec.id);
+    const recent = ready.filter((l) => Number(l.createdAt || 0) >= from && staleIds.indexOf(l.id) === -1).slice(0, 4);
     const rows = recent.map((l) => {
         const c = lecCounts(l);
         return `<button class="dh-row" data-action="open" data-id="${l.id}">
@@ -1314,16 +1316,16 @@ function viewHome() {
     else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
     const srsOv = srsOverview();
     const srsChip = srsOv.due.length ? `<button class="dh-chip" data-action="nav" data-to="plan">مراجعة النهارده · ${srsOv.due.length}</button>` : '';
-    const stale = staleLectures(STALE_DAYS);
-    const staleRows = stale.slice(0, 3).map((x) => `
+    const staleRows = stale.slice(0, 3).map((x) => {
+        const days = Math.floor((Date.now() - x.last) / 86400000);
+        return `
         <button class="dh-row" data-action="open" data-id="${x.lec.id}">
-            <span class="dh-row-ic">${Math.floor((Date.now() - x.last) / 86400000)}</span>
             <span class="dh-row-col">
-                <span class="dh-row-t">${rich(lecTitle(x.lec))}</span>
-                <span class="dh-row-m">ماتفتحتش من ${daysAr(Math.floor((Date.now() - x.last) / 86400000))}</span>
+                <span class="dh-row-t">${rich(lecTitle(x.lec))}<span class="dh-age">${daysAr(days)}</span></span>
             </span>
             <span class="dh-chev">›</span>
-        </button>`).join('');
+        </button>`;
+    }).join('');
     const staleCard = stale.length ? `<div class="dh-cap"><span>ماتفتحتش من ${daysAr(STALE_DAYS)}</span><span>${stale.length}</span></div>${staleRows}` : '';
 
     const quotaLine = state.quota
@@ -1383,7 +1385,7 @@ function viewHome() {
             ${staleCard}
 
             <div class="dh-cap"><span>آخر المحاضرات</span><button class="dh-more" data-action="nav" data-to="library">المكتبة</button></div>
-            ${rows || '<div class="dh-empty">لسه مفيش محاضرات في الفترة دي. اضغط «سجّل محاضرة» وابدأ.</div>'}
+            ${rows || `<div class="dh-empty">${ready.length ? 'المحاضرات اللي في الفترة دي كلها محتاجة فتح — شوف اللي فوق.' : 'لسه مفيش محاضرات في الفترة دي. اضغط «سجّل محاضرة» وابدأ.'}</div>`}
 
             <div class="dh-up">
                 <button class="dh-up-btn" data-action="record">ارفع ملف صوت</button>
@@ -2474,7 +2476,37 @@ function viewLibrary() {
     ${bottomNav('library')}`;
 }
 
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+function examParts() {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(state.plan.examDate || '');
+    return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : { y: 0, m: 0, d: 0 };
+}
+
+function examSet(part, val) {
+    const p = examParts();
+    p[part] = Number(val) || 0;
+    if (!p.d || !p.m || !p.y) {
+        state.plan.examDate = '';
+        savePlan();
+        render();
+        return;
+    }
+    const dt = new Date(p.y, p.m - 1, p.d);
+    if (dt.getFullYear() !== p.y || dt.getMonth() !== p.m - 1 || dt.getDate() !== p.d) {
+        toast('التاريخ ده مش موجود في التقويم. راجع اليوم والشهر.');
+        render();
+        return;
+    }
+    state.plan.examDate = p.y + '-' + String(p.m).padStart(2, '0') + '-' + String(p.d).padStart(2, '0');
+    savePlan();
+    render();
+}
+
 function viewPlan() {
+    const ep = examParts();
+    const dayOpts = Array.from({ length: 31 }).map((_, i) => `<option value="${i + 1}"${ep.d === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('');
+    const monOpts = AR_MONTHS.map((name, i) => `<option value="${i + 1}"${ep.m === i + 1 ? ' selected' : ''}>${name}</option>`).join('');
     const left = planDaysLeft();
     const all = planTasks();
     const pending = all.filter((t) => !state.plan.done[t.key]);
@@ -2487,7 +2519,7 @@ function viewPlan() {
         <button class="card row" data-action="open-at" data-id="${esc(x.lec)}" data-tab="cards" data-i="${x.i}" style="width:100%;text-align:right;margin-bottom:8px">
             <span class="col" style="gap:2px">
                 <span class="small muted">كارت · ${rich(x.title)}${x.e.n ? ' · اتراجع ' + x.e.n + ' مرة' : ''}</span>
-                <span style="font-size:13.5px;line-height:1.8">${rich(String(x.card.q || '').slice(0, 110))}</span>
+                <span dir="auto" style="font-size:13.5px;line-height:1.8">${rich(String(x.card.q || '').slice(0, 110))}</span>
             </span>
             <span class="btn small ghost">راجع</span>
         </button>`).join('');
@@ -2510,8 +2542,12 @@ function viewPlan() {
         <div class="card sand">
             <div class="col" style="gap:8px">
                 <span class="bold" style="font-size:13.5px">تاريخ الامتحان</span>
-                <input id="examdate" type="date" lang="ar-EG" value="${esc(state.plan.examDate)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
-                <p class="hint" style="margin:6px 2px 0">الترتيب: يوم / شهر / سنة</p>
+                <div class="row" style="gap:8px;align-items:center">
+                    <select id="examday" class="date-f" aria-label="اليوم" style="flex:0 0 84px">${ep.d ? '' : '<option value="" selected>يوم</option>'}${dayOpts}</select>
+                    <select id="exammonth" class="date-f" aria-label="الشهر" style="flex:1 1 auto">${ep.m ? '' : '<option value="" selected>شهر</option>'}${monOpts}</select>
+                    <input id="examyear" class="date-f" type="number" inputmode="numeric" min="2024" max="2040" placeholder="السنة" value="${ep.y || ''}" aria-label="السنة" style="flex:0 0 96px" />
+                </div>
+                <p class="hint" style="margin:6px 2px 0">اليوم / الشهر / السنة</p>
                 ${left === null ? '<span class="small muted">لسه محددتش التاريخ.</span>' : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
             </div>
         </div>
@@ -4158,6 +4194,7 @@ document.addEventListener('click', async (e) => {
         touchLecture(id);
         state.route = { name: 'lecture', id, tab };
         state.ui.cardIndex = btn.dataset.i ? Number(btn.dataset.i) || 0 : 0;
+        state.ui.keepCard = true;
         state.ui.flipped = false; state.ui.answers = {};
         state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
         location.hash = '#/lecture/' + id + '/' + tab;
@@ -4422,10 +4459,8 @@ document.addEventListener('change', async (e) => {
         state.calc[key] = t.value;
         saveCalc();
         render();
-    } else if (t.id === 'examdate') {
-        state.plan.examDate = t.value;
-        savePlan();
-        render();
+    } else if (t.id === 'examday' || t.id === 'exammonth' || t.id === 'examyear') {
+        examSet(t.id === 'examday' ? 'd' : (t.id === 'exammonth' ? 'm' : 'y'), t.value);
     } else if (t.id === 'autodel') {
         state.settings.autoDeleteAudio = !!t.checked;
         saveSettings();
@@ -4491,7 +4526,10 @@ function routeFromHash() {
 
 window.addEventListener('hashchange', () => {
     state.route = routeFromHash();
-    state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
+    // لو الفتح جاي من «راجع» في المراجعة المتباعدة، سيب رقم الكارت زي ما هو
+    if (!state.ui.keepCard) state.ui.cardIndex = 0;
+    state.ui.keepCard = false;
+    state.ui.flipped = false; state.ui.answers = {};
     render();
 });
 
