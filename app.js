@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.37.2';
+const APP_VERSION = '0.37.3';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1217,12 +1217,13 @@ function buildMindMap(lec, pts) {
         it.x = Math.cos(ang) * RX;
         it.y = Math.sin(ang) * RY;
     });
-    const CR = 62;
     const titleWords = String(lec.title || 'المحاضرة').split(/\s+/).filter(Boolean);
     const cTitle = titleWords.length > 5 ? titleWords.slice(0, 4).join(' ') : String(lec.title || 'المحاضرة');
     const cLines = wrapText(cTitle, 12, 3);
-    const cFs = 19;
-    const cLh = Math.round(cFs * 1.3);
+    const cFs = 18;
+    const cLh = Math.round(cFs * 1.32);
+    const cWidest = Math.max.apply(null, cLines.map((l) => l.length).concat([6]));
+    const CR = Math.max(58, Math.round(cWidest * cFs * 0.56 / 2 + 20), Math.round(((cLines.length * cLh) / 2) + 22));
     let minX = -CR - 10, maxX = CR + 10, minY = -CR - 10, maxY = CR + 10;
     items.forEach((it) => {
         minX = Math.min(minX, it.x - it.w / 2); maxX = Math.max(maxX, it.x + it.w / 2);

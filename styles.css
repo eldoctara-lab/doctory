@@ -275,12 +275,12 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .blk { display:block; margin-bottom:24px; padding-right:0; }
 .blk-n { display:inline-block; width:auto; height:auto; background:none; border-radius:0; color:var(--ink2); font-family:var(--font-en); font-size:12px; font-weight:600; margin:0 0 6px; letter-spacing:.5px; }
 .blk-n::after { content: ''; }
-.blk-en { display:block; font-size:15.5px; line-height:1.75; color:var(--ink); text-align:left; font-weight:500; }
-.blk-ar { display:block; font-size:13.5px; line-height:2; color:var(--ink2); margin-top:6px; text-align:right; }
+.blk-en { display:block; font-size:16px; line-height:1.85; color:var(--ink); text-align:left; font-weight:400; }
+.blk-ar { display:block; font-size:14px; line-height:2.05; color:var(--ink2); margin-top:8px; text-align:right; }
 .paper-pt { margin-bottom:24px; }
 .paper-pt-t { font-size:15px; font-weight:600; color:var(--ink); line-height:1.7; text-align:left; }
-.paper-pt-e { font-size:14px; line-height:1.8; color:#3D4E4A; margin-top:4px; text-align:left; }
-.paper-pt-a { font-size:13.5px; line-height:2; color:var(--ink2); margin-top:4px; text-align:right; }
+.paper-pt-e { font-size:15px; line-height:1.85; color:#3D4E4A; margin-top:5px; text-align:left; font-weight:400; }
+.paper-pt-a { font-size:14px; line-height:2.05; color:var(--ink2); margin-top:6px; text-align:right; }
 
 .paper .term-tap, .paper .term-tap bdi { border-bottom: 0 !important; text-decoration: none !important; }
 .paper .term-tap { color: inherit; }
