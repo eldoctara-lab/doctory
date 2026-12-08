@@ -101,6 +101,18 @@ async function notifyQueueIssue(env, meta) {
   } catch (e) { return false; }
 }
 
+// صوت Gemini اتخنق (كوتا/مفتاح): الطلب بيتسجل في الطابور مرة واحدة لكل نص، وبيتفتح issue فورًا.
+async function enqueueTtsOnce(env, text, voice, lang, reason) {
+  const dedupe = 'qt:' + shortHash(String(text) + '|' + voice + '|' + lang);
+  try {
+    const seen = env.COUNTER ? await env.COUNTER.get(dedupe) : null;
+    if (seen) return seen;
+  } catch (e) { /* ignore */ }
+  const id = await enqueueReq(env, 'tts', { text: String(text).slice(0, 800), voice, lang }, reason, 'tts');
+  if (id && env.COUNTER) { try { await env.COUNTER.put(dedupe, id, { expirationTtl: 86400 }); } catch (e) { /* ignore */ } }
+  return id;
+}
+
 async function enqueueReq(env, kind, payload, reason, device) {
   if (!env.COUNTER) return '';
   const id = 'rq-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -882,7 +894,10 @@ export default {
           ? 'Read this text in clear, natural English, medium pace, like a university lecturer. No introduction:'
           : 'اقرأ النص ده بصوت مدرّس مصري طبيعي، بسرعة متوسطة ووضوح عالي، من غير أي مقدمة:';
         const key = env.GEMINI_API_KEY;
-        if (!key) return json({ error: 'مفتاح Gemini مش متظبط على السيرفر.' }, 503);
+        if (!key) {
+          const qid = await enqueueTtsOnce(env, text, voice, lang, 'gemini_no_key');
+          return queuedReply(qid, { voice, lang });
+        }
         const ck = 'g2:' + voice + ':' + lang + ':' + shortHash(text);
         if (env.COUNTER) {
           const hit = await env.COUNTER.get(ck, { type: 'arrayBuffer' });
@@ -898,7 +913,15 @@ export default {
           body: JSON.stringify(body),
         });
         const j = await r.json().catch(() => null);
-        if (!r.ok || !j) return json({ error: 'Gemini مش راضي يطلع صوت (' + r.status + ').', detail: j && j.error ? String(j.error.message || '').slice(0, 200) : '' }, 502);
+        if (!r.ok || !j) {
+          const msg = (j && j.error && String(j.error.message || '')) || '';
+          const quota = r.status === 429 || r.status === 403 || r.status >= 500 || /quota|resource_exhausted|exceed|rate limit/i.test(msg);
+          if (quota) {
+            const qid = await enqueueTtsOnce(env, text, voice, lang, 'gemini_' + r.status);
+            return queuedReply(qid, { voice, lang });
+          }
+          return json({ error: 'Gemini مش راضي يطلع صوت (' + r.status + ').', detail: msg.slice(0, 200) }, 502);
+        }
         const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
         const inline = parts.map((p) => p.inlineData || p.inline_data).filter(Boolean)[0];
         if (!inline || !inline.data) return json({ error: 'Gemini رجّع رد من غير صوت.' }, 502);

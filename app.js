@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.34.1';
+const APP_VERSION = '0.35.0';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2672,6 +2672,20 @@ function stopSpeech() {
     try { if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; } } catch (e) { /* ignore */ }
 }
 
+const TTS_QUEUED_MSG = 'الصوت في الطابور — هيتعمل بصوت دكتوري وهتلاقيه جاهز بعد شوية. مش محتاج تعيد حاجة، واللي اتعمل محفوظ.';
+async function ttsFetch(url) {
+    const r = await fetch(url);
+    if (r.status === 202) {
+        let d = null;
+        try { d = await r.json(); } catch (e) { d = null; }
+        const err = new Error(TTS_QUEUED_MSG);
+        err.queued = true;
+        err.queueId = (d && d.queueId) || '';
+        throw err;
+    }
+    return r;
+}
+
 async function fetchTtsBuffer(text) {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     const segs = splitByLang(text);
@@ -2680,8 +2694,8 @@ async function fetchTtsBuffer(text) {
         const parts = splitForTts(segs[i].text, 190);
         for (let k = 0; k < parts.length; k++) {
             const lang = segs[i].lang === 'ar' ? 'ar' : 'en';
-            const r = await fetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + lang + '&text=' + encodeURIComponent(parts[k]));
-            if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. اللي اتعمل محفوظ، ولو جرّبت تاني بعد شوية هيكمّل من مكانه.'); }
+            const r = await ttsFetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + lang + '&text=' + encodeURIComponent(parts[k]));
+            if (!r.ok) { try { await ac.close(); } catch (e) { /* ignore */ } throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية.'); }
             const ab = await r.arrayBuffer();
             const b = await ac.decodeAudioData(ab.slice(0));
             bufs.push(b);
@@ -2793,8 +2807,8 @@ async function ttsBufferFor(text, lang, ac) {
     const bufs = [];
     for (const p of parts) {
         const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(p);
-        const r = await fetch(url);
-        if (!r.ok) throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. اللي اتعمل محفوظ، ولو جرّبت تاني بعد شوية هيكمّل من مكانه.');
+        const r = await ttsFetch(url);
+        if (!r.ok) throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية.');
         const ab = await r.arrayBuffer();
         bufs.push(await ac.decodeAudioData(ab));
     }
@@ -2817,8 +2831,8 @@ async function buildSlideAudio(segments, onProgress) {
             const k = next++;
             const job = jobs[k];
             const url = API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=' + (job.lang === 'en' ? 'en' : 'ar') + '&text=' + encodeURIComponent(job.piece);
-            const r = await fetch(url);
-            if (!r.ok) throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. اللي اتعمل محفوظ، ولو جرّبت تاني بعد شوية هيكمّل من مكانه.');
+            const r = await ttsFetch(url);
+            if (!r.ok) throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية.');
             const ab = await r.arrayBuffer();
             got[k] = { si: job.si, pi: job.pi, buf: await ac.decodeAudioData(ab) };
             doneCount++;
@@ -2897,10 +2911,11 @@ async function makeExplainVideo(lec) {
         const FPS = 24;
         // فحص سريع للصوت قبل ما نضيّع دقايق في كتابة السكريبتات
         try {
-            const pr = await fetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=ar&text=' + encodeURIComponent('اختبار'));
-            if (!pr.ok) throw new Error('الصوت مش متاح دلوقتي — كوتا الصوت اليومية خلصت. جرّب تاني بعد شوية، أو اسمع المحاضرة من تاب الملخص بصوت جهازك.');
+            const pr = await ttsFetch(API_BASE + '/tts2?voice=' + TTS_VOICE + '&lang=ar&text=' + encodeURIComponent('اختبار'));
+            if (!pr.ok) throw new Error('الصوت مش راضي يتعمل دلوقتي. جرّب تاني بعد شوية، أو اسمع المحاضرة من تاب الملخص بصوت جهازك.');
         } catch (e) {
-            const msg = (e && e.message && e.message.indexOf('كوتا') > -1) ? e.message : 'مش قادر أوصل لخدمة الصوت دلوقتي. اتأكد من النت وجرّب تاني.';
+            const msg = (e && (e.queued || (e.message && e.message.indexOf('الطابور') > -1))) ? TTS_QUEUED_MSG
+                : ((e && e.message) ? e.message : 'مش قادر أوصل لخدمة الصوت دلوقتي. اتأكد من النت وجرّب تاني.');
             state.video = { busy: false, pct: 0, stage: '', url: '', err: msg, orient: wantOrient };
             render();
             return;
@@ -3344,6 +3359,7 @@ function render() {
     }
     html += uploadDock();
     $app.innerHTML = html;
+    try { luluRender(); } catch (e) { /* لولو لسه ما اتركبتش */ }
 
     if (state.rec) {
         const t = document.getElementById('timer');
@@ -3903,10 +3919,14 @@ function luluRender() {
     if (!panel || !body) return;
     panel.hidden = !lulu.open;
     const lec = luluLecture();
+    const hint = lec
+        ? 'أنا لولو. اسألني أي حاجة في «' + esc(lec.title || 'المحاضرة') + '» وهجاوبك من السلايدات والنص.'
+        : 'افتح محاضرة الأول وأنا أجاوبك في أي حاجة فيها.';
+    const sig = lulu.msgs.length + '|' + (lulu.busy ? 1 : 0) + '|' + (lulu.msgs.length ? '' : hint);
+    if (sig === lulu._sig) return;
+    lulu._sig = sig;
     if (!lulu.msgs.length) {
-        body.innerHTML = '<div class="lulu-hint">' + (lec
-            ? 'أنا لولو. اسألني أي حاجة في «' + esc(lec.title || 'المحاضرة') + '» وهجاوبك من السلايدات والنص.'
-            : 'افتح محاضرة الأول وأنا أجاوبك في أي حاجة فيها.') + '</div>';
+        body.innerHTML = '<div class="lulu-hint">' + hint + '</div>';
     } else {
         body.innerHTML = lulu.msgs.map((m) => '<div class="lulu-msg ' + (m.role === 'user' ? 'me' : 'bot') + '"><div class="lulu-txt" dir="auto">'
             + (m.role === 'user' ? esc(m.text) : rich(m.text || '')) + '</div></div>').join('')
