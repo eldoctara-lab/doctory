@@ -1,11 +1,11 @@
 /* دكتوري — service worker
    بيخلي التطبيق يفتح من غير نت، وبيحدّث نفسه لما تنزل نسخة جديدة. */
 
-const VERSION = 'doctory-v0.41.23';
+const VERSION = 'doctory-v0.41.24';
 const SHELL = [
     './',
     './index.html',
-    './styles.css?v=0.41.23',
+    './styles.css?v=0.41.24',
     './fonts/fonts.css',
     './fonts/00b30da798.woff2',
     './fonts/567244088c.woff2',
@@ -17,8 +17,8 @@ const SHELL = [
     './fonts/aref-lat-700.woff2',
     './fonts/playfair-lat-600.woff2',
     './fonts/playfair-lat-700.woff2',
-    './app.js?v=0.41.23',
-    './app.html?v=0.41.23',
+    './app.js?v=0.41.24',
+    './app.html?v=0.41.24',
     './manifest.webmanifest',
     './icon-192.png',
     './icon-512.png',

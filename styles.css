@@ -470,3 +470,9 @@ body.lulu-inline #lulu-wrap { display: none; }
 
 /* خانات تاريخ الامتحان: يوم / شهر / سنة */
 .date-f { display: block; width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 11px; font: inherit; background: var(--paper); color: inherit; }
+
+/* شيت اختيار الفرقة بيفتح من الرئيسية الداكنة، فلازم نصّه يبقى غامق على الخلفية الكريمي */
+.year-sheet { color: #12202F; }
+.year-sheet .bold { color: #12202F; }
+.year-sheet .small, .year-sheet .muted { color: #5A6472; }
+.year-sheet .btn { color: #12202F; }

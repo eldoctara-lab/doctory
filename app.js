@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.23';
+const APP_VERSION = '0.41.24';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1360,7 +1360,7 @@ function viewHome() {
 
             ${needYear() ? `<button class="dh-year" data-action="ask-year">
                 <span class="dh-year-t">اختار فرقتك</span>
-                <span class="dh-year-s">عشان محاضراتك تروح لمكتبة كليتك الصح — مرة واحدة بس</span>
+                <span class="dh-year-s">عشان محاضراتك تروح لمكتبة كليتك الصح، مرة واحدة بس</span>
                 <span class="dh-chev">›</span>
             </button>` : ''}
 
@@ -2584,13 +2584,14 @@ const YEARS = ['الأولى', 'التانية', 'التالتة', 'الرابع
 function normYear(y) {
     const v = String(y || '').trim();
     if (!v) return '';
+    const bare = v.replace(/^الفرقة\s+/, '');
     const map = {
         'الاولى': 'الأولى', 'الأولى': 'الأولى',
         'الثانية': 'التانية', 'التانية': 'التانية',
         'الثالثة': 'التالتة', 'التالتة': 'التالتة',
         'الرابعة': 'الرابعة', 'الخامسة': 'الخامسة', 'السادسة': 'السادسة',
     };
-    return map[v] || v;
+    return map[bare] || map[v] || v;
 }
 
 function collegeKey() {
@@ -3999,7 +4000,7 @@ function render() {
     }
     if (state.ui.needYear) {
         html += `<div style="position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;z-index:62" data-action="year-skip">
-            <div style="background:var(--paper);width:100%;border-radius:20px 20px 0 0;padding:18px 16px 26px" data-stop="1">
+            <div class="year-sheet" style="background:var(--paper);width:100%;border-radius:20px 20px 0 0;padding:18px 16px 26px" data-stop="1">
                 <div class="bold" style="font-size:16px;margin-bottom:6px">فرقتك كام؟</div>
                 <div class="small muted" style="line-height:1.9;margin-bottom:12px">بتتحدد مرة واحدة، وبتخلي محاضراتك تروح لمكتبة كليتك الصح. تقدر تغيّرها من حسابي في أي وقت.</div>
                 <div class="row" style="gap:8px;flex-wrap:wrap">
