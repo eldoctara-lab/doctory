@@ -893,6 +893,7 @@ export default {
         const defStyle = lang === 'en'
           ? 'Read this text in clear, natural English, medium pace, like a university lecturer. No introduction:'
           : 'اقرأ النص ده بصوت مدرّس مصري طبيعي، بسرعة متوسطة ووضوح عالي، من غير أي مقدمة:';
+        const style = String(url.searchParams.get('style') || defStyle).slice(0, 400);
         const key = env.GEMINI_API_KEY;
         if (!key) {
           const qid = await enqueueTtsOnce(env, text, voice, lang, 'gemini_no_key');
