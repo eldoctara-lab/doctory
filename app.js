@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.36.1';
+const APP_VERSION = '0.37.0';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1607,7 +1607,7 @@ function viewLecture(lec) {
             ${state.ui.shareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
                 <div class="col" style="gap:10px">
                     <span class="bold" style="font-size:13.5px">اللي هيتبعت للسيرفر بالظبط</span>
-                    <input id="shareSubject" value="${esc(lec.subject || '')}" placeholder="اسم المادة (مثلاً Pharmacology 2)" style="border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;background:#fff" />
+                    <input id="shareSubject" value="${esc(lec.subject || '')}" placeholder="اسم المادة (مثلاً Pharmacology 2)" style="border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;background:var(--paper)" />
                     <div class="col" style="gap:4px">
                         <span class="small">• العنوان: ${rich(lec.title || '')}</span>
                         <span class="small">• الملخص (${String((d && d.summary) || '').length} حرف)</span>
@@ -2098,7 +2098,7 @@ function viewPlan() {
         <div class="card sand">
             <div class="col" style="gap:8px">
                 <span class="bold" style="font-size:13.5px">تاريخ الامتحان</span>
-                <input id="examdate" type="date" value="${esc(state.plan.examDate)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                <input id="examdate" type="date" value="${esc(state.plan.examDate)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
                 ${left === null ? '<span class="small muted">لسه محددتش التاريخ.</span>' : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
             </div>
         </div>
@@ -2198,9 +2198,9 @@ function viewCollege() {
     const setup = `<div class="card sand">
             <div class="col" style="gap:10px">
                 <span class="bold" style="font-size:13.5px">كليتك</span>
-                <input id="libcollege" value="${esc(college)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                <input id="libcollege" value="${esc(college)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
                 <span class="bold" style="font-size:13.5px">الفرقة</span>
-                <select id="libyear" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff">
+                <select id="libyear" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)">
                     ${[''].concat(YEARS).map((y) => `<option value="${y}" ${normYear(year) === y ? 'selected' : ''}>${y || 'اختار الفرقة'}</option>`).join('')}
                 </select>
                 <button class="btn" data-action="lib-save">${sh.loading ? 'بيحمّل…' : 'احفظ واعرض المكتبة'}</button>
@@ -2367,25 +2367,25 @@ function viewCalc() {
                 <div class="row" style="gap:10px">
                     <div class="col" style="flex:1;gap:6px">
                         <span class="bold" style="font-size:13px">درجتك في أعمال السنة</span>
-                        <input id="calc-cw" inputmode="decimal" value="${esc(c.cw)}" placeholder="مثلاً 27" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                        <input id="calc-cw" inputmode="decimal" value="${esc(c.cw)}" placeholder="مثلاً 27" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
                     </div>
                     <div class="col" style="flex:1;gap:6px">
                         <span class="bold" style="font-size:13px">من كام</span>
-                        <input id="calc-cwmax" inputmode="decimal" value="${esc(c.cwMax)}" placeholder="مثلاً 40" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                        <input id="calc-cwmax" inputmode="decimal" value="${esc(c.cwMax)}" placeholder="مثلاً 40" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
                     </div>
                 </div>
                 <div class="col" style="gap:6px">
                     <span class="bold" style="font-size:13px">أعمال السنة وزنها كام من المادة؟ (%)</span>
-                    <input id="calc-weight" inputmode="decimal" value="${esc(c.weight)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                    <input id="calc-weight" inputmode="decimal" value="${esc(c.weight)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
                 </div>
                 <div class="row" style="gap:10px">
                     <div class="col" style="flex:1;gap:6px">
                         <span class="bold" style="font-size:13px">درجة النجاح (%)</span>
-                        <input id="calc-pass" inputmode="decimal" value="${esc(c.pass)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                        <input id="calc-pass" inputmode="decimal" value="${esc(c.pass)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
                     </div>
                     <div class="col" style="flex:1;gap:6px">
                         <span class="bold" style="font-size:13px">التقدير اللي عايزه</span>
-                        <select id="calc-target" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff">
+                        <select id="calc-target" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)">
                             ${[['85', 'امتياز (85%)'], ['75', 'جيد جدًا (75%)'], ['65', 'جيد (65%)'], ['50', 'مقبول (50%)']].map(([v, l]) => `<option value="${v}" ${String(c.target) === v ? 'selected' : ''}>${l}</option>`).join('')}
                         </select>
                     </div>
@@ -2449,7 +2449,7 @@ function viewSearch() {
     }).join('');
     return `${topbar('بحث في محاضراتك', 'home')}
     <div class="screen">
-        <input id="searchinput" placeholder="اكتب كلمة… مثلاً sodium channels" value="${esc(q)}" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;background:#fff;box-sizing:border-box" />
+        <input id="searchinput" placeholder="اكتب كلمة… مثلاً sodium channels" value="${esc(q)}" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;background:var(--paper);box-sizing:border-box" />
         ${q ? (hits.length ? `<div class="small muted" style="margin:12px 2px">${hits.length} نتيجة في ${state.lectures.filter((l) => l.status === 'ready').length} محاضرة</div>${list}` : '<div class="empty">مفيش نتائج. جرّب كلمة تانية.</div>')
         : '<div class="empty">ابحث في الملخصات والنقط والكروت والأسئلة والنصوص بتاعة كل محاضراتك.</div>'}
     </div>
@@ -2475,7 +2475,7 @@ function viewSettings() {
         <div class="card">
             <div class="field">
                 <label for="faculty">الكلية</label>
-                <input id="faculty" value="${esc(s.faculty)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff" />
+                <input id="faculty" value="${esc(s.faculty)}" placeholder="مثلاً كلية الصيدلة - جامعة الدلتا" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
             </div>
             <div class="field" style="margin-top:10px">
                 <label for="year">الفرقة</label>
@@ -3362,7 +3362,7 @@ function render() {
     if (state.ad.nonce || state.ad.error) {
         const ad = state.ad;
         html += `<div style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:70;padding:20px">
-            <div style="background:#fff;border-radius:18px;padding:18px 16px;width:100%;max-width:340px;text-align:center">
+            <div style="background:var(--paper);border-radius:18px;padding:18px 16px;width:100%;max-width:340px;text-align:center">
                 ${ad.error ? `<div class="bold" style="font-size:14px;margin-bottom:6px">مفيش محاضرة زيادة</div>
                     <div class="small" style="color:var(--red);line-height:1.8">${esc(ad.error)}</div>
                     <button class="btn small ghost" data-action="ad-close" style="margin-top:12px">تمام</button>`
@@ -3376,7 +3376,7 @@ function render() {
     if (state.ui.term) {
         const t = state.ui.term;
         html += `<div style="position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;z-index:60" data-action="term-close">
-            <div style="background:#fff;width:100%;border-radius:20px 20px 0 0;padding:18px 16px 26px;max-height:70vh;overflow:auto" data-stop="1">
+            <div style="background:var(--paper);width:100%;border-radius:20px 20px 0 0;padding:18px 16px 26px;max-height:70vh;overflow:auto" data-stop="1">
                 <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
                     <span class="bold" style="font-size:15px">${esc(t.term)}</span>
                     <button class="ghost-btn" data-action="term-close">اقفل</button>
