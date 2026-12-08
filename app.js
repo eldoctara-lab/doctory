@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.37.4';
+const APP_VERSION = '0.37.5';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -634,7 +634,7 @@ async function transcribeInParts(blob, lec) {
 async function transcribe(blob, lec) {
     const MAX_ONE = 18 * 1024 * 1024;
     if (blob.size > 150 * 1024 * 1024) {
-        throw new Error('الملف كبير أوي (أكتر من ١٥٠ ميجا). قسّمه جزئين أو سجّل من التطبيق.');
+        throw new Error('الملف كبير أوي (أكتر من 150 ميجا). قسّمه جزئين أو سجّل من التطبيق.');
     }
     let text = '';
     if (blob.size > MAX_ONE) {
@@ -1130,7 +1130,7 @@ function viewHome() {
             <div class="col" style="gap:8px;margin-top:10px">
                 <span class="small" style="color:var(--red)">خلصت محاضرات النهارده المجانية.</span>
                 <button class="btn" data-action="watch-ad">اتفرج على إعلان وخد محاضرة كمان</button>
-                <span class="small muted">الإعلان بياخد ١٥ ثانية، وبعدها بتنفتحلك محاضرة زيادة النهارده.</span>
+                <span class="small muted">الإعلان بياخد 15 ثانية، وبعدها بتنفتحلك محاضرة زيادة النهارده.</span>
             </div>` : ''}
         </div>
 
@@ -1631,7 +1631,7 @@ function viewLecture(lec) {
     } else if (lec.status === 'processing') {
         const up = state.upload || { pct: 5, stage: 'بيفرّغ المحاضرة' };
         body = `<div class="card sand"><div class="row"><span class="bold">بيفرّغ ويحلّل المحاضرة…</span><span class="spinner"></span></div>
-            <p class="small muted" style="margin:8px 0 0">ممكن ياخد من دقيقة لـ ٣ دقايق حسب طول المحاضرة. سيب الشاشة مفتوحة.</p>
+            <p class="small muted" style="margin:8px 0 0">ممكن ياخد من دقيقة لـ 3 دقايق حسب طول المحاضرة. سيب الشاشة مفتوحة.</p>
             <div class="progress" style="margin-top:12px"><i id="up-bar" style="width:${Math.max(3, Math.min(100, up.pct || 3))}%"></i></div>
             <div class="small muted" id="up-txt" style="margin-top:6px">${esc((up.stage || '') + (up.parts ? ' · جزء ' + (up.part || 1) + ' من ' + up.parts : '') + (up.pct ? ' · ' + up.pct + '%' : ''))}</div></div>`;
     } else if (lec.status === 'queued') {
@@ -1924,8 +1924,8 @@ function viewLecture(lec) {
                 <span class="bold">فيديو من المحاضرة</span>
                 <span class="small muted">مشاهد من العنوان وأهم النقاط، نص بيظهر بالتدريج، تعليق مكتوب على الشاشة، وصوت بيقرا المشهد.</span>
                 <div class="row" style="gap:8px">
-                    <button class="btn small ${orient === 'portrait' ? '' : 'ghost'}" data-action="video-orient" data-o="portrait">رأسي ٩:١٦</button>
-                    <button class="btn small ${orient === 'landscape' ? '' : 'ghost'}" data-action="video-orient" data-o="landscape">أفقي ١٦:٩</button>
+                    <button class="btn small ${orient === 'portrait' ? '' : 'ghost'}" data-action="video-orient" data-o="portrait">رأسي 9:16</button>
+                    <button class="btn small ${orient === 'landscape' ? '' : 'ghost'}" data-action="video-orient" data-o="landscape">أفقي 16:9</button>
                 </div>
                 <button class="btn" data-action="video" data-id="${lec.id}">اعمل الفيديو</button>
                 <span class="small muted">${esc(ttsEngineLabel())}</span></div></div>`;
@@ -2524,7 +2524,7 @@ function viewSettings() {
                 </div>
                 <span class="pill">${DAILY_LIMIT} في اليوم</span>
             </div>
-            <p class="hint">الحد بيرجع تاني كل يوم الساعة ١٢ بالليل.</p>
+            <p class="hint">الحد بيرجع تاني كل يوم الساعة 12 بالليل.</p>
         </div>
 
         <div class="card">
@@ -2661,12 +2661,7 @@ function splitByLang(text) {
 }
 
 function ttsEngineLabel() {
-    const ar = pickArVoice();
-    const en = pickEnVoice();
-    const bits = [];
-    bits.push('إنجليزي: ' + (en ? (en.name || 'en') : 'صوت الجهاز الافتراضي'));
-    bits.push('عربي: ' + (ar ? (ar.name || 'ar') : 'صوت جوجل'));
-    return 'بيقرا الإنجليزي بصوت إنجليزي والعربي بصوت عربي · ' + bits.join(' · ');
+    return 'التعليق الصوتي بصوت دكتوري · لو الصوت مش جاهز في اللحظة دي، الطلب بيتحفظ في الطابور وبيتعملك لوحده.';
 }
 
 function splitForTts(text, max) {
