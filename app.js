@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.6';
+const APP_VERSION = '0.41.7';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1856,10 +1856,11 @@ function viewLecture(lec) {
             <div class="paper-sec"><div class="paper-sec-h">الملخص</div>${paperBlocksHtml(summaryBlocks(d))}</div>
         </div>
             <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-                <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>${voiceLocalOnly ? '<span class="pill amber" style="margin-inline-start:6px">صوت الجهاز — مؤقت</span>' : ''}
+                <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
                 <button class="btn small" data-action="pdf" data-id="${lec.id}">نزّل PDF</button>
             </div>
+            ${voiceLocalOnly ? '<div class="voice-temp">● صوت الجهاز — مؤقت · حصة صوت دكتوري خلصت</div>' : ''}
             <p class="hint" style="margin:6px 2px 0">${esc(ttsEngineLabel())}</p>
             ${lec.shareId
                 ? `<button class="btn ghost" data-action="share-remove" data-id="${lec.id}" style="width:100%;margin-top:12px">متشاركة مع كليتك · الغِ المشاركة</button>
