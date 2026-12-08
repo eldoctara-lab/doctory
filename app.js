@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.24';
+const APP_VERSION = '0.41.25';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -3031,7 +3031,7 @@ function viewSettings() {
                     ${[''].concat(YEARS).map((y) => `<option value="${y}" ${normYear(s.year) === y ? 'selected' : ''}>${y || 'اختار الفرقة'}</option>`).join('')}
                 </select>
             </div>
-            <button class="btn ghost small" data-action="save-profile" style="margin-top:12px">احفظ</button>
+            <button class="btn ghost small" data-action="save-profile" style="margin-top:12px;width:100%">احفظ</button>
         </div>
 
         <div class="card">
