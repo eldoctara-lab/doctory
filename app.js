@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.38.8';
+const APP_VERSION = '0.38.9';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2050,7 +2050,7 @@ function viewLecture(lec) {
             : `<div class="card transcript">${hl(trText)}</div>`;
         body = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
             <input id="trfind" placeholder="دوّر جوه النص…" value="${esc(find)}" style="flex:1 1 auto;width:0;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;background:var(--paper);box-sizing:border-box" />
-            <button class="btn ghost" data-action="tr-copy" data-id="${lec.id}" style="flex:0 0 auto;width:auto;padding:11px 14px">انسخ</button>
+            <button class="btn ghost" data-action="tr-copy" data-id="${lec.id}" style="flex:0 0 auto;width:auto;min-width:66px;padding:11px 14px;white-space:nowrap">انسخ</button>
         </div>
         ${find ? `<div class="small muted" style="margin:0 2px 8px">${hits ? hits + ' نتيجة' : 'مفيش نتيجة للنص ده'}</div>` : ''}
         ${chunks.length > 1 ? `<div class="card">${shown}</div>` : shown}`;
