@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.38.1';
+const APP_VERSION = '0.38.2';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2031,7 +2031,17 @@ function viewLecture(lec) {
             </div>`).join('')
             : '<div class="empty">مفيش سلايدات في المحاضرة دي. ارفع ملف الـPDF تاني.</div>';
     } else {
-        body = `<div class="card transcript">${rich(d.transcript || '')}</div>`;
+        const trText = String(d.transcript || '');
+        const find = (state.ui.trFind || '').trim();
+        const rx = find ? new RegExp(esc(find).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
+        const hits = rx ? (trText.match(rx) || []).length : 0;
+        const shown = rx ? rich(trText).replace(rx, (m) => '<mark>' + m + '</mark>') : rich(trText);
+        body = `<div class="row" style="gap:8px;margin-bottom:10px">
+            <input id="trfind" placeholder="دوّر جوه النص…" value="${esc(find)}" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;background:var(--paper);box-sizing:border-box" />
+            <button class="btn ghost" data-action="tr-copy" data-id="${lec.id}">انسخ</button>
+        </div>
+        ${find ? `<div class="small muted" style="margin:0 2px 8px">${hits ? hits + ' نتيجة' : 'مفيش نتيجة للنص ده'}</div>` : ''}
+        <div class="card transcript">${shown}</div>`;
         if (lec.rawText) {
             body += `<details class="card" style="margin-top:10px;padding:10px 12px">
                 <summary class="small bold" style="cursor:pointer">النص قبل تصحيح المصطلحات</summary>
@@ -2349,7 +2359,22 @@ function viewCollege() {
     else if (sh.loading && items === null) body = '<div class="empty">بنجيب محاضرات كليتك…</div>';
     else if (sh.error) body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><div class="col" style="gap:8px"><span class="small" style="color:var(--red)">${esc(sh.error)}</span><button class="btn small" data-action="lib-retry">جرّب تاني</button></div></div>`;
     else if (shown.length) body = chips + `<div class="small muted" style="margin:0 2px 8px">${shown.length} محاضرة مشتركة</div>` + list;
-    else body = chips + '<div class="empty">لسه محدش شارك محاضرة في كليتك. كن أول واحد يشارك.</div>';
+    else body = chips + `<div class="col" style="gap:10px">
+        <div class="card sand">
+            <div class="col" style="gap:8px">
+                <span class="bold">المكتبة دي لسه فاضية</span>
+                <span class="small muted">أي محاضرة بتسجلها وبتخلص تحليلها بتتحوّل لمكتبة كليتك لو كتبت الكلية والفرقة في إعدادات المحاضرة. اللي زمايلك بيشوفوها على طول، وأنت بتشوف اللي هم شاركوه.</span>
+            </div>
+        </div>
+        <div class="card">
+            <div class="col" style="gap:8px">
+                <span class="bold" style="font-size:13.5px">إزاي تشارك أول محاضرة</span>
+                <span class="small muted">١) سجّل المحاضرة أو ارفع السلايدات. ٢) استنى التحليل يخلص. ٣) من صفحة المحاضرة اختار «شارك في مكتبة كليتي».</span>
+                <button class="btn" data-action="nav" data-to="home" style="align-self:flex-start">ارفع محاضرة دلوقتي</button>
+            </div>
+        </div>
+        <button class="btn ghost" data-action="lib-retry">حدّث المكتبة</button>
+    </div>`;
 
     return `${topbar('مكتبة كليتي', 'library')}
     <div class="screen">
@@ -2539,6 +2564,22 @@ function viewExam() {
         </label>
         ${ex.error ? `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><span class="small" style="color:var(--red)">${esc(ex.error)}</span></div>` : ''}
         ${ex.loading ? '<div class="empty">بيقرا الامتحان ويطلّع المتكرر… ممكن ياخد نص دقيقة.</div>' : ''}
+        ${!r && !ex.loading ? `<div class="col" style="gap:10px">
+            <div class="card sand">
+                <div class="col" style="gap:8px">
+                    <span class="bold">هتطلع إيه من الرفع</span>
+                    <span class="small muted">الأسئلة اللي بتتكرر سنة ورا سنة، والمواضيع اللي المحاضر بيجيب منها كل مرة، وامتحان تجريبي على نفس النمط تحلّه قبل الامتحان.</span>
+                </div>
+            </div>
+            <div class="card">
+                <div class="col" style="gap:6px">
+                    <span class="bold" style="font-size:13.5px">عشان النتيجة تبقى أدق</span>
+                    <span class="small muted">امتحان واحد بيوريك الشكل. اتنين أو تلاتة بيوروك التكرار الحقيقي — ارفعهم واحد ورا التاني.</span>
+                    <span class="small muted">لو الصورة مش واضحة، صوّر الورقة على الطرابيزة بإضاءة قوية من فوق.</span>
+                </div>
+            </div>
+            <button class="btn ghost" data-action="nav" data-to="home">افتح محاضرة واعمل ورقة المراجعة</button>
+        </div>` : ''}
         ${repeated}${topics}${mock}
         ${r ? '<button class="btn" data-action="print-sheet" style="width:100%;margin-top:6px">اطبع أو خزّن PDF</button>' : ''}
     </div>
@@ -3903,6 +3944,10 @@ document.addEventListener('click', async (e) => {
         g.picked = null;
         if (g.i + 1 >= g.items.length) g.done = true; else g.i++;
         render();
+    } else if (a === 'tr-copy') {
+        const lc = state.lectures.find((x) => x.id === btn.dataset.id);
+        const t = lc ? String((lc.data && lc.data.transcript) || lc.rawText || '') : '';
+        try { await navigator.clipboard.writeText(t); toast('اتنسخ النص كله'); } catch (err) { toast('مش قادر أنسخ أوتوماتيك. حدد النص وانسخه بإيدك.'); }
     } else if (a === 'queue-check') {
         const lc = state.lectures.find((x) => x.id === btn.dataset.id);
         if (lc) { await pollQueue(lc); toast('بنشوف الطابور…'); }
@@ -3935,6 +3980,13 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'trfind') {
+        state.ui.trFind = e.target.value;
+        const caret = e.target.selectionStart;
+        render();
+        const el = document.getElementById('trfind');
+        if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (err) { /* ignore */ } }
+    }
     if (e.target && e.target.id === 'searchinput') {
         state.ui.search = e.target.value;
         render();
