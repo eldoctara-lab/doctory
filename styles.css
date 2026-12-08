@@ -456,3 +456,4 @@ body.dark-home .update-bar { margin: 12px 16px 0; }
 .dh-tabs button.on { background: #34D399; color: #06231A; border-color: #34D399; }
 
 .lecture-item .name { unicode-bidi: plaintext; }
+body.dark-home #lulu-wrap { bottom: 132px; }

@@ -1206,7 +1206,7 @@ function viewHome() {
             <div class="dh-head">
                 <div>
                     <span class="dh-hello">${greeting()}${name ? '' : ' يا دكتور'}</span>
-                    <span class="dh-name">${esc(name || 'دكتوري')}</span>
+                    ${name ? `<span class="dh-name">${esc(name)}</span>` : ''}
                 </div>
                 <div class="dh-ava">${esc(initial)}</div>
             </div>
