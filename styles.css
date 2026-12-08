@@ -28,8 +28,8 @@ html, body { margin: 0; padding: 0; background: var(--page); color: var(--ink); 
 
 body {
   font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-size: 15px;
-  line-height: 1.95;
+  font-size: 15.5px;
+  line-height: 2.05;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: contain;
 }
@@ -254,8 +254,8 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 
 /* ---------- نظام التصميم: خطوط + وثيقة ---------- */
 :root {
-  --font-ar: 'Marhey', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
-  --font-en: 'Marhey', 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-ar: 'Aref Ruqaa', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-en: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --ink: #1C2A24;
   --ink2: #55645D;
   --line2: #E4D9C4;
@@ -268,7 +268,7 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 
 /* الملخص كوثيقة: صفحة بيضاء، هوامش واسعة، أقسام مرقّمة بخط فاصل رفيع */
 .paper { background: var(--paper); border:0; border-radius:0; box-shadow:none; padding:8px 4px 4px; }
-.paper-title { text-align:right; font-weight:700; font-size:22px; line-height:1.6; color:var(--ink); letter-spacing:0; }
+.paper-title { text-align:right; font-weight:700; font-size:23px; line-height:1.6; color:var(--ink); letter-spacing:0; }
 .paper-meta { text-align:right; font-size:12px; color:var(--ink2); margin-top:6px; }
 .paper-rule { height:1px; background:var(--line2); margin:16px 0 24px; border-radius:0; }
 .paper-sec { margin-bottom:32px; }
@@ -276,12 +276,12 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .blk { display:block; margin-bottom:24px; padding-right:0; }
 .blk-n { display:inline-block; width:auto; height:auto; background:none; border-radius:0; color:var(--ink2); font-family:var(--font-en); font-size:12px; font-weight:600; margin:0 0 6px; letter-spacing:.5px; }
 .blk-n::after { content: ''; }
-.blk-en { display:block; font-size:16px; line-height:1.85; color:var(--ink); text-align:left; font-weight:400; }
-.blk-ar { display:block; font-size:14px; line-height:2.05; color:var(--ink2); margin-top:8px; text-align:right; }
+.blk-en { display:block; font-size:15.5px; line-height:1.8; color:var(--ink); text-align:left; font-weight:400; }
+.blk-ar { display:block; font-size:15px; line-height:2.15; color:var(--ink2); margin-top:8px; text-align:right; }
 .paper-pt { margin-bottom:24px; }
 .paper-pt-t { font-size:15px; font-weight:600; color:var(--ink); line-height:1.7; text-align:left; }
-.paper-pt-e { font-size:15px; line-height:1.85; color:#3D4E4A; margin-top:5px; text-align:left; font-weight:400; }
-.paper-pt-a { font-size:14px; line-height:2.05; color:var(--ink2); margin-top:6px; text-align:right; }
+.paper-pt-e { font-size:15px; line-height:1.8; color:#3D4E4A; margin-top:5px; text-align:left; font-weight:400; }
+.paper-pt-a { font-size:15px; line-height:2.15; color:var(--ink2); margin-top:6px; text-align:right; }
 
 .paper .term-tap, .paper .term-tap bdi { border-bottom: 0 !important; text-decoration: none !important; }
 .paper .term-tap { color: inherit; }
@@ -312,7 +312,7 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .blk-n { flex: none; min-width: 14px; text-align: left; font-family: var(--font-en); font-size: 12px; font-weight: 500; color: var(--ink2); }
 .paper-pt-h { display: flex; align-items: baseline; gap: 8px; direction: ltr; }
 
-#mindmap text { font-family: 'Marhey', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
+#mindmap text { font-family: 'Inter', 'Aref Ruqaa', system-ui, sans-serif; }
 .mindmap-wrap { overflow: auto; -webkit-overflow-scrolling: touch; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 6px; }
 
 /* ---------- وضع مريح للعين ---------- */
@@ -354,3 +354,6 @@ body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 .lulu-form input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid #d7dcdb;font:inherit;font-size:14px;background: var(--paper)}
 .lulu-form button{padding:10px 14px;border:0;border-radius:12px;background:#0E7C6B;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 @media (max-width:420px){.lulu-panel{inset-inline-start:8px;width:calc(100vw - 16px);max-height:70vh;bottom:130px}.lulu-fab{height:48px;padding:0 14px}}
+
+/* عناوين الإنجليزي بخط سيرِف زي عيّنة محمد، والعربي بيرجع لخط الإيد */
+h1.title, h2, .paper-title { font-family: 'Playfair Display', 'Aref Ruqaa', serif; }
