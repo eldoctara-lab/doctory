@@ -308,14 +308,16 @@ async function transcribeWithGroq(env, buf, type) {
 
 async function transcribeWithAI(env, buf) {
   if (!env.AI || !env.AI.run) return null;
-  try {
-    const out = await env.AI.run('@cf/openai/whisper', { audio: b64(new Uint8Array(buf)) });
-    const text = String((out && (out.text || out.response)) || '').trim();
-    if (!text) return null;
-    return { text, provider: 'cloudflare' };
-  } catch (e) {
-    return null;
+  const audio = b64(new Uint8Array(buf));
+  const models = ['@cf/openai/whisper', '@cf/openai/whisper-large-v3-turbo', '@cf/openai/whisper-tiny-en'];
+  for (const model of models) {
+    try {
+      const out = await env.AI.run(model, { audio });
+      const text = String((out && (out.text || out.response)) || '').trim();
+      if (text) return { text, provider: 'cloudflare:' + model };
+    } catch (e) { /* جرّب الموديل اللي بعده */ }
   }
+  return null;
 }
 
 // بيرجع {text, provider} أو null لو كل المزوّدين خلصوا النهارده.
