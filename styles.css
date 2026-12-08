@@ -6,10 +6,10 @@
 }
 
 :root {
-  --ink: #1C2A24;
-  --ink2: #55645D;
-  --line: #E7DCC7;
-  --sand: #F4EBD9;
+  --ink: #12201C;
+  --ink2: #3B4A44;
+  --line: #E2DED4;
+  --sand: #F1F2EE;
   --white: #fff;
   --teal: #0E7C6B;
   --teal-soft: #E3F1ED;
@@ -18,8 +18,8 @@
   --red: #B4453B;
   --red-soft: #FBECEA;
   --radius: 18px;
-  --page: #F7F0E1;
-  --paper: #FFFCF4;
+  --page: #FAF8F3;
+  --paper: #FFFFFF;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -28,8 +28,8 @@ html, body { margin: 0; padding: 0; background: var(--page); color: var(--ink); 
 
 body {
   font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-size: 15.5px;
-  line-height: 2.05;
+  font-size: 16px;
+  line-height: 1.9;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: contain;
 }
@@ -159,7 +159,7 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 .option.dim { opacity: .5; }
 .why { font-size: 12.5px; color: var(--ink2); line-height: 1.8; background: var(--sand); border-radius: 12px; padding: 12px; }
 
-.transcript { font-size: 14.5px; line-height: 2.05; white-space: pre-wrap; text-align: start; unicode-bidi: plaintext; }
+.transcript { font-size: 16px; line-height: 1.9; color: var(--ink); white-space: pre-wrap; text-align: start; unicode-bidi: plaintext; }
 .transcript mark { background: #FBE6A2; color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* ---------- settings ---------- */
@@ -203,8 +203,8 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 .term-tap:active { background: rgba(14, 124, 107, .08); }
 
 .sheet-sec { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
-.sheet-sec .small { font-size: 15px; line-height: 2.1; unicode-bidi: plaintext; }
-.sheet-list { margin: 6px 18px 0 0; padding: 0; font-size: 15px; line-height: 2; }
+.sheet-sec .small { font-size: 16px; line-height: 1.9; color: var(--ink); unicode-bidi: plaintext; }
+.sheet-list { margin: 6px 18px 0 0; padding: 0; font-size: 16px; line-height: 1.9; color: var(--ink); }
 .sheet-list li { margin-bottom: 6px; unicode-bidi: plaintext; }
 @media print {
   .topbar, .tabs, .bottom-nav, .btn, .toast, .pill { display: none !important; }
@@ -239,7 +239,7 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 
 /* ---------- ورقة الدكتور ---------- */
 .paper { background: var(--paper); border:1px solid #E8E3D7; border-radius:8px; padding:22px 18px; box-shadow:0 1px 3px rgba(18,33,31,.07); }
-.paper-title { text-align:center; font-weight:800; font-size:18px; line-height:1.5; color:#12211F; }
+.paper-title { font-family: var(--font-hand); text-align:center; font-weight:700; font-size:21px; line-height:1.6; color:var(--ink); }
 .paper-meta { text-align:center; font-size:11.5px; color:#8A9A96; margin-top:5px; }
 .paper-rule { height:2px; background:#0E7C6B; opacity:.8; margin:14px 0 18px; border-radius:2px; }
 .paper-sec { margin-bottom:18px; }
@@ -255,7 +255,8 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 
 /* ---------- نظام التصميم: خطوط + وثيقة ---------- */
 :root {
-  --font-ar: 'Aref Ruqaa', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-ar: 'Cairo', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-hand: 'Aref Ruqaa', 'Cairo', serif;
   --font-en: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --ink: #1C2A24;
   --ink2: #55645D;
@@ -277,12 +278,12 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 .blk { display:block; margin-bottom:24px; padding-right:0; }
 .blk-n { display:inline-block; width:auto; height:auto; background:none; border-radius:0; color:var(--ink2); font-family:var(--font-en); font-size:12px; font-weight:600; margin:0 0 6px; letter-spacing:.5px; }
 .blk-n::after { content: ''; }
-.blk-en { display:block; font-size:15.5px; line-height:1.8; color:var(--ink); text-align:left; font-weight:400; }
-.blk-ar { display:block; font-size:16.5px; line-height:2.2; color:#33443F; margin-top:8px; text-align:right; }
+.blk-en { display:block; font-size:16px; line-height:1.9; color:var(--ink); text-align:left; font-weight:400; }
+.blk-ar { display:block; font-size:17px; line-height:1.9; color:var(--ink); margin-top:8px; text-align:right; }
 .paper-pt { margin-bottom:24px; }
 .paper-pt-t { font-size:15px; font-weight:600; color:var(--ink); line-height:1.7; text-align:left; }
 .paper-pt-e { font-size:15px; line-height:1.8; color:#3D4E4A; margin-top:5px; text-align:left; font-weight:400; }
-.paper-pt-a { font-size:16px; line-height:2.2; color:#33443F; margin-top:6px; text-align:right; }
+.paper-pt-a { font-size:17px; line-height:1.9; color:var(--ink); margin-top:6px; text-align:right; }
 
 .paper .term-tap, .paper .term-tap bdi { border-bottom: 0 !important; text-decoration: none !important; }
 .paper .term-tap { color: inherit; }
@@ -359,7 +360,7 @@ body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 .tr-head{font-weight:700;font-size:12.5px;color:var(--teal);margin-bottom:6px;letter-spacing:.2px}
 
 /* عناوين الإنجليزي بخط سيرِف زي عيّنة محمد، والعربي بيرجع لخط الإيد */
-h1.title, h2, .paper-title { font-family: 'Playfair Display', 'Aref Ruqaa', serif; }
+h1.title, h2, .paper-title { font-family: 'Playfair Display', var(--font-hand); }
 
 .chip {
     border: 1px solid var(--line);
@@ -374,3 +375,12 @@ h1.title, h2, .paper-title { font-family: 'Playfair Display', 'Aref Ruqaa', seri
 }
 .chip.on { background: var(--sand); border-color: var(--sand); }
 .row.wrap { flex-wrap: wrap; }
+
+/* خط الإيد للعناوين الكبيرة بس، والنص المقروء بخط واضح */
+.sec-head, .sheet-sec > .bold, .lulu-title {
+    font-family: var(--font-hand);
+    letter-spacing: 0;
+}
+h1.title { font-size: 23px; line-height: 1.5; color: var(--ink); }
+h2 { font-size: 20px; line-height: 1.6; color: var(--ink); }
+.sec-head { font-size: 19px; font-weight: 700; color: var(--ink); }
