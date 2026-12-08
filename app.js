@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.31.0';
+const APP_VERSION = '0.32.0';
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1721,7 +1721,7 @@ function viewLecture(lec) {
             body = `
             <div class="flashcard">
                 <div class="counter"><span>${i + 1} من ${cards.length}</span><span>${state.ui.flipped ? 'الإجابة' : 'سؤال'}</span></div>
-                <div class="${state.ui.flipped ? 'a' : 'q'}" dir="auto">${rich(state.ui.flipped ? c.a : c.q)}</div>
+                <div class="${state.ui.flipped ? 'a' : 'q'}" dir="auto">${rich(state.ui.flipped ? c.a : c.q)}${state.ui.flipped && c.a_ar ? '<div class="small muted" style="margin-top:10px;line-height:1.9">' + rich(c.a_ar) + '</div>' : ''}</div>
                 <button class="flip" data-action="flip">${state.ui.flipped ? 'ارجع للسؤال' : 'اقلب الكارت وشوف الإجابة'}</button>
             </div>
             <div class="row">
@@ -1750,7 +1750,7 @@ function viewLecture(lec) {
                         </button>`;
                     }).join('')}
                 </div>
-                ${answered ? `<div class="why" dir="auto" style="margin-top:10px">${rich(q.why || '')}</div>` : ''}
+                ${answered ? `<div class="why" dir="auto" style="margin-top:10px">${rich(q.why || '')}${q.why_ar ? '<div class="small muted" style="margin-top:8px;line-height:1.9">' + rich(q.why_ar) + '</div>' : ''}</div>` : ''}
             </div>`;
         }).join('');
 
