@@ -1,11 +1,11 @@
 /* دكتوري — service worker
    بيخلي التطبيق يفتح من غير نت، وبيحدّث نفسه لما تنزل نسخة جديدة. */
 
-const VERSION = 'doctory-v0.38.3';
+const VERSION = 'doctory-v0.38.4';
 const SHELL = [
     './',
     './index.html',
-    './styles.css?v=0.38.3',
+    './styles.css?v=0.38.4',
     './fonts/fonts.css',
     './fonts/00b30da798.woff2',
     './fonts/567244088c.woff2',
@@ -17,8 +17,8 @@ const SHELL = [
     './fonts/aref-lat-700.woff2',
     './fonts/playfair-lat-600.woff2',
     './fonts/playfair-lat-700.woff2',
-    './app.js',
-    './app.html',
+    './app.js?v=0.38.4',
+    './app.html?v=0.38.4',
     './manifest.webmanifest',
     './icon-192.png',
     './icon-512.png',
@@ -72,7 +72,20 @@ self.addEventListener('fetch', (event) => {
 
     // ملفات التطبيق: بنطابق نفس اللينك بالظبط الأول (فالنسخة الجديدة تنزل من النت)،
     // ولو مفيش نت بنرجع أي نسخة مخزّنة عشان التطبيق يفتح أوفلاين.
+    const isCode = /\.(js|css)$/.test(url.pathname);
     event.respondWith((async () => {
+        if (isCode) {
+            try {
+                const res = await fetch(req);
+                const copy = res.clone();
+                caches.open(VERSION).then((c) => c.put(req, copy));
+                return res;
+            } catch (e) {
+                const loose = await caches.match(req, { ignoreSearch: true });
+                if (loose) return loose;
+                return new Response('', { status: 504, statusText: 'offline' });
+            }
+        }
         const exact = await caches.match(req);
         if (exact) return exact;
         try {
