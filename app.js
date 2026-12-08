@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.10';
+const APP_VERSION = '0.41.11';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -30,6 +30,7 @@ function isNew(key) {
 const newBadge = (key) => (isNew(key) ? '<span class="badge-new">جديد</span>' : '');
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
+const LS_SRS = 'doctory.srs.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
 const IDB_STORE = 'audio';
@@ -110,6 +111,7 @@ const state = {
     route: { name: 'home', id: null, tab: 'summary' },
     rec: null,
     plan: { examDate: '', done: {} },
+    srs: {},
     term: null,
     exam: { loading: false, error: '', result: null, name: '' },
     calc: { cw: '', cwMax: '', weight: '30', pass: '50', target: '85' },
@@ -144,6 +146,74 @@ function loadPlan() {
 
 function savePlan() {
     try { localStorage.setItem(LS_PLAN, JSON.stringify(state.plan)); } catch (e) { /* ignore */ }
+}
+
+/* ---------------- التكرار المتباعد ---------------- */
+
+function loadSrs() {
+    try {
+        const raw = localStorage.getItem(LS_SRS);
+        const p = raw ? JSON.parse(raw) : null;
+        if (p && typeof p === 'object') state.srs = p;
+    } catch (e) { /* ignore */ }
+}
+
+function saveSrs() {
+    try { localStorage.setItem(LS_SRS, JSON.stringify(state.srs)); } catch (e) { toast('مش قادر أحفظ المراجعة على الجهاز'); }
+}
+
+function todayISO() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function srsAddDays(iso, n) {
+    const d = new Date(iso + 'T00:00:00');
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function srsDaysBetween(a, b) {
+    return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+}
+
+function srsKey(lecId, i) { return lecId + ':c' + i; }
+
+function srsEntry(lecId, i) { return state.srs[srsKey(lecId, i)] || null; }
+
+function srsRate(lecId, i, grade) {
+    const k = srsKey(lecId, i);
+    const cur = state.srs[k] || { iv: 0, n: 0 };
+    let iv;
+    let n;
+    if (grade === 'hard') { iv = 1; n = 0; }
+    else if (grade === 'mid') { iv = cur.n === 0 ? 2 : Math.max(2, Math.round((cur.iv || 2) * 1.8)); n = cur.n + 1; }
+    else { iv = cur.n === 0 ? 4 : Math.max(3, Math.round((cur.iv || 4) * 2.5)); n = cur.n + 1; }
+    state.srs[k] = { iv, n, due: srsAddDays(todayISO(), iv), last: Date.now() };
+    saveSrs();
+    return state.srs[k];
+}
+
+function srsAllCards() {
+    const out = [];
+    state.lectures.filter((l) => l.status === 'ready').forEach((l) => {
+        ((l.data || {}).flashcards || []).forEach((c, i) => out.push({ lec: l.id, title: l.title || 'محاضرة', i, card: c }));
+    });
+    return out;
+}
+
+function srsOverview() {
+    const t = todayISO();
+    const all = srsAllCards();
+    const due = [];
+    const fresh = [];
+    all.forEach((x) => {
+        const e = state.srs[srsKey(x.lec, x.i)];
+        if (!e) fresh.push(x);
+        else if (e.due && e.due <= t) due.push({ ...x, e });
+    });
+    due.sort((a, b) => String(a.e.due).localeCompare(String(b.e.due)));
+    return { all, due, fresh };
 }
 
 function planTasks() {
@@ -1208,6 +1278,8 @@ function viewHome() {
     if (!st.tasks) heroSub = 'لسه مفيش مهام. سجّل محاضرة والخطة هتتعمل لوحدها.';
     else if (!st.done) heroSub = 'فاضل ' + st.tasks + ' مهمة في الخطة. خلّص واحدة والرقم بيتحرك.';
     else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
+    const srsOv = srsOverview();
+    const srsChip = srsOv.due.length ? `<button class="dh-chip" data-action="nav" data-to="plan">مراجعة النهارده · ${srsOv.due.length}</button>` : '';
 
     const quotaLine = state.quota
         ? 'استخدامك النهارده: ' + state.quota.used + ' من ' + state.quota.limit + ' محاضرات'
@@ -1258,6 +1330,7 @@ function viewHome() {
 
             <div class="dh-chips">
                 <button class="dh-chip" data-action="nav" data-to="plan">خطة المذاكرة</button>
+                ${srsChip}
                 <button class="dh-chip" data-action="nav" data-to="calc">حاسبة الفاينل</button>
                 <button class="dh-chip" data-action="nav" data-to="exam">امتحان قديم</button>
             </div>
@@ -1969,12 +2042,25 @@ function viewLecture(lec) {
         else {
             const i = Math.min(state.ui.cardIndex, cards.length - 1);
             const c = cards[i];
+            const se = srsEntry(state.route.id, i);
+            const srsLine = !se
+                ? 'لسه ماتراجعش'
+                : (se.due <= todayISO() ? 'مستحق النهارده · اتراجع ' + se.n + ' مرة' : 'بيرجع لك بعد ' + srsDaysBetween(todayISO(), se.due) + ' يوم · اتراجع ' + se.n + ' مرة');
             body = `
             <div class="flashcard">
                 <div class="counter"><span>${i + 1} من ${cards.length}</span><span>${state.ui.flipped ? 'الإجابة' : 'سؤال'}</span></div>
                 <div class="${state.ui.flipped ? 'a' : 'q'}" dir="auto">${rich(state.ui.flipped ? c.a : c.q)}${state.ui.flipped && c.a_ar ? '<div class="small muted" style="margin-top:10px;line-height:1.9">' + rich(c.a_ar) + '</div>' : ''}</div>
                 <button class="flip" data-action="flip">${state.ui.flipped ? 'ارجع للسؤال' : 'اقلب الكارت وشوف الإجابة'}</button>
             </div>
+            ${state.ui.flipped ? `<div class="col" style="gap:6px;margin-top:10px">
+                <span class="small muted" style="text-align:center">الكارت ده كان صعب عليك قد إيه؟</span>
+                <div class="row" style="gap:6px">
+                    <button class="btn small ghost" data-action="card-rate" data-g="hard" style="flex:1">صعب</button>
+                    <button class="btn small ghost" data-action="card-rate" data-g="mid" style="flex:1">متوسط</button>
+                    <button class="btn small" data-action="card-rate" data-g="easy" style="flex:1">سهل</button>
+                </div>
+                <span class="small muted" style="text-align:center">${srsLine}</span>
+            </div>` : `<div class="small muted" style="text-align:center;margin-top:8px">${srsLine}</div>`}
             <div class="row">
                 <button class="btn ghost small" data-action="card-prev" ${i === 0 ? 'disabled' : ''}>السابق</button>
                 <button class="btn small" data-action="card-next" ${i === cards.length - 1 ? 'disabled' : ''}>اللي بعده</button>
@@ -2343,6 +2429,15 @@ function viewPlan() {
     const per = days ? Math.max(1, Math.ceil(pending.length / days)) : 0;
     const todayTasks = days ? pending.slice(0, per) : [];
     const tomorrowCount = days ? Math.max(0, Math.min(per, pending.length - todayTasks.length)) : 0;
+    const srs = srsOverview();
+    const srsList = srs.due.slice(0, 6).map((x) => `
+        <button class="card row" data-action="open-at" data-id="${esc(x.lec)}" data-tab="cards" data-i="${x.i}" style="width:100%;text-align:right;margin-bottom:8px">
+            <span class="col" style="gap:2px">
+                <span class="small muted">كارت · ${rich(x.title)}${x.e.n ? ' · اتراجع ' + x.e.n + ' مرة' : ''}</span>
+                <span style="font-size:13.5px;line-height:1.8">${rich(String(x.card.q || '').slice(0, 110))}</span>
+            </span>
+            <span class="btn small ghost">راجع</span>
+        </button>`).join('');
 
     const todayList = todayTasks.map((t) => `
         <button class="card row" data-action="plan-done" data-key="${t.key}" style="width:100%;text-align:right;margin-bottom:8px">
@@ -2367,6 +2462,9 @@ function viewPlan() {
                 ${left === null ? '<span class="small muted">لسه محددتش التاريخ.</span>' : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
             </div>
         </div>
+
+        <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مراجعة متباعدة</span><span class="small muted">${srs.due.length} مستحق · ${srs.fresh.length} لسه ماتراجعش</span></div>
+        ${srsList || `<div class="card"><span class="small muted">مفيش كارت مستحق النهارده.${srs.fresh.length ? ' عندك ' + srs.fresh.length + ' كارت لسه ماتراجعش — افتح محاضرة وابدأ من تاب «كروت».' : ''}</span></div>`}
 
         ${days && todayTasks.length ? `
             <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مهام النهارده</span><span class="small muted">${todayTasks.length} مهمة</span></div>
@@ -4004,7 +4102,8 @@ document.addEventListener('click', async (e) => {
         const id = btn.dataset.id;
         const tab = btn.dataset.tab || 'summary';
         state.route = { name: 'lecture', id, tab };
-        state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
+        state.ui.cardIndex = btn.dataset.i ? Number(btn.dataset.i) || 0 : 0;
+        state.ui.flipped = false; state.ui.answers = {};
         state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
         location.hash = '#/lecture/' + id + '/' + tab;
         render();
@@ -4017,6 +4116,15 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'card-next' || a === 'card-prev') {
         state.ui.cardIndex += (a === 'card-next' ? 1 : -1);
+        state.ui.flipped = false;
+        render();
+    } else if (a === 'card-rate') {
+        const lec = state.lectures.find((l) => l.id === state.route.id);
+        const cards = ((lec && lec.data) || {}).flashcards || [];
+        const i = Math.min(state.ui.cardIndex, Math.max(0, cards.length - 1));
+        const e = srsRate(state.route.id, i, btn.dataset.g || 'mid');
+        toast(e.iv === 1 ? 'تمام. الكارت هيرجع لك بكرة' : 'تمام. الكارت هيرجع لك بعد ' + e.iv + ' يوم');
+        if (i < cards.length - 1) state.ui.cardIndex = i + 1;
         state.ui.flipped = false;
         render();
     } else if (a === 'quiz-start' || a === 'quiz-again') {
@@ -4205,6 +4313,7 @@ document.addEventListener('click', async (e) => {
         state.lectures = [];
         loadLectures();
     loadPlan();
+    loadSrs();
         saveLectures();
         state.route = { name: 'home', id: null, tab: 'summary' };
         render();
