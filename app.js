@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.39.0';
+const APP_VERSION = '0.40.0';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -61,7 +61,7 @@ function rich(text) {
         const core = trail ? raw.slice(0, raw.length - trail.length) : raw;
         out += esc(s.slice(last, m.index));
         if (core) {
-            out += '<span class="term-tap" role="button" tabindex="0" data-action="term" data-term="' + esc(core) + '"><bdi>' + esc(core) + '</bdi></span>';
+            out += '<bdi class="w" data-w="' + esc(core) + '">' + esc(core) + '</bdi>';
         }
         out += esc(trail);
         last = m.index + raw.length;
@@ -1119,21 +1119,6 @@ function viewHome() {
             <input type="file" accept="application/pdf,.pdf" data-action="pick-pdf" aria-label="اختار ملف PDF" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
         </label>
 
-        <div class="card sand">
-            <div class="row">
-                <div class="col">
-                    <span class="bold" style="font-size:13.5px">استخدامك النهارده</span>
-                    <span class="small muted">${state.quota ? `${state.quota.used} من ${state.quota.limit} محاضرات` : 'بيتحسب أول ما تفرّغ محاضرة'}</span>
-                </div>
-            </div>
-            ${state.quota && state.quota.used >= state.quota.limit ? `
-            <div class="col" style="gap:8px;margin-top:10px">
-                <span class="small" style="color:var(--red)">خلصت محاضرات النهارده المجانية.</span>
-                <button class="btn" data-action="watch-ad">اتفرج على إعلان وخد محاضرة كمان</button>
-                <span class="small muted">الإعلان بياخد 15 ثانية، وبعدها بتنفتحلك محاضرة زيادة النهارده.</span>
-            </div>` : ''}
-        </div>
-
         <button class="card row" data-action="nav" data-to="calc" style="width:100%;cursor:pointer;text-align:right;margin-bottom:10px">
             <span class="col">
                 <span class="bold" style="font-size:13.5px">حاسبة الفاينل</span>
@@ -1158,9 +1143,23 @@ function viewHome() {
 
         <div class="row" style="margin-top:6px">
             <span class="bold" style="font-size:13.5px">آخر محاضراتك</span>
-            <span class="small muted">${state.lectures.length} محاضرة</span>
+            <span class="small muted">${state.lectures.filter((l) => l.status === 'ready').length} محاضرة جاهزة</span>
         </div>
         ${list || '<div class="empty">لسه مفيش محاضرات. اضغط «سجّل محاضرة» وابدأ.</div>'}
+        <div class="card sand">
+            <div class="row">
+                <div class="col">
+                    <span class="bold" style="font-size:13.5px">استخدامك النهارده</span>
+                    <span class="small muted">${state.quota ? `${state.quota.used} من ${state.quota.limit} محاضرات` : 'بيتحسب أول ما تفرّغ محاضرة'}</span>
+                </div>
+            </div>
+            ${state.quota && state.quota.used >= state.quota.limit ? `
+            <div class="col" style="gap:8px;margin-top:10px">
+                <span class="small" style="color:var(--red)">خلصت محاضرات النهارده المجانية.</span>
+                <button class="btn" data-action="watch-ad">اتفرج على إعلان وخد محاضرة كمان</button>
+                <span class="small muted">الإعلان بياخد 15 ثانية، وبعدها بتنفتحلك محاضرة زيادة النهارده.</span>
+            </div>` : ''}
+        </div>
     </div>
     ${bottomNav('home')}`;
 }
@@ -1208,18 +1207,22 @@ const MM_COLORS = ['#0E7C6B', '#C9762A', '#3B6EA5', '#7A5AA6', '#A8453B', '#2F8F
 // خريطة ذهنية: مركز + فروع على محيط بيضاوي، وصلات منحنية، مفيش تراكب، والخط بيكبر مع القرب من المركز.
 function buildMindMap(lec, pts) {
     const items = pts.map((p, i) => {
-        let term = String((p && p.term) || ('نقطة ' + (i + 1))).replace(/\s+/g, ' ').trim();
-        // العقدة بتشيل المصطلح الإنجليزي بس — العربي والأقواس بيبانوا لما تدوس على الفرع
-        const noParen = term.replace(/\s*[\(（][^\)）]*[\)）]\s*/g, ' ').trim();
-        if (/[A-Za-z]/.test(noParen)) term = noParen;
-        const words = term.split(' ').filter(Boolean);
-        const short = words.length > 3 ? words.slice(0, 3).join(' ') : term;
-        const fs = 16;
-        const lines = wrapText(short, 13, 3);
-        const widest = Math.max.apply(null, lines.map((l) => l.length).concat([4]));
-        const w = Math.min(150, Math.max(92, Math.round(widest * fs * 0.56 + 24)));
-        const h = Math.round(18 + lines.length * fs * 1.32);
-        return { i: i, lines: lines, fs: fs, w: w, h: h, color: MM_COLORS[i % MM_COLORS.length], x: 0, y: 0 };
+        const raw = String((p && p.term) || '').replace(/\s+/g, ' ').trim();
+        const parenAr = (raw.match(/[\(（]([^\)）]*[\u0600-\u06FF][^\)）]*)[\)）]/) || [])[1] || '';
+        const latin = raw.replace(/\s*[\(（][^\)）]*[\)）]\s*/g, ' ').replace(/[^\x00-\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
+        const expl = String((p && p.explanation) || '').replace(/\s+/g, ' ').trim();
+        let ar = parenAr || expl || raw;
+        if (!/[\u0600-\u06FF]/.test(ar)) ar = expl || ar;
+        ar = ar.split(' ').filter(Boolean).slice(0, 7).join(' ');
+        const arLines = wrapText(ar, 15, 2);
+        const enLines = latin ? wrapText(latin, 20, 1) : [];
+        const arFs = 15;
+        const enFs = 10.5;
+        const widest = Math.max.apply(null, arLines.map((l) => l.length).concat([4]));
+        const enWidest = Math.max.apply(null, enLines.map((l) => l.length).concat([0]));
+        const w = Math.min(168, Math.max(96, Math.round(Math.max(widest * arFs * 0.58, enWidest * enFs * 0.58) + 26)));
+        const h = Math.round(20 + arLines.length * arFs * 1.35 + (enLines.length ? enLines.length * enFs * 1.6 + 3 : 0));
+        return { i: i, arLines: arLines, enLines: enLines, arFs: arFs, enFs: enFs, w: w, h: h, color: MM_COLORS[i % MM_COLORS.length], x: 0, y: 0 };
     });
     const n = items.length;
     const theta = (Math.PI * 2) / n;
@@ -1268,13 +1271,17 @@ function buildMindMap(lec, pts) {
     }).join('');
     const nodes = items.map((it) => {
         const cx = ox + it.x, cy = oy + it.y;
-        const lines = it.lines;
-        const lh = Math.round(it.fs * 1.32);
-        const y0 = cy - ((lines.length - 1) * lh) / 2 + it.fs * 0.34;
-        const txt = lines.map((ln, k) => `<tspan x="${cx.toFixed(1)}" dy="${k === 0 ? 0 : lh}">${esc(ln)}</tspan>`).join('');
+        const arLh = Math.round(it.arFs * 1.35);
+        const enLh = Math.round(it.enFs * 1.6);
+        const blockH = (it.arLines.length - 1) * arLh + (it.enLines.length ? it.enLines.length * enLh + 3 : 0);
+        const y0 = cy - blockH / 2 + it.arFs * 0.36;
+        const arTxt = it.arLines.map((ln, k) => `<tspan x="${cx.toFixed(1)}" dy="${k === 0 ? 0 : arLh}">${esc(ln)}</tspan>`).join('');
+        const enY = y0 + (it.arLines.length - 1) * arLh + (it.enLines.length ? enLh : 0);
+        const enTxt = it.enLines.map((ln, k) => `<tspan x="${cx.toFixed(1)}" dy="${k === 0 ? 0 : enLh}">${esc(ln)}</tspan>`).join('');
         return `<g data-action="map-node" data-i="${it.i}" style="cursor:pointer">
             <rect x="${(cx - it.w / 2).toFixed(1)}" y="${(cy - it.h / 2).toFixed(1)}" width="${it.w}" height="${it.h}" rx="${Math.min(16, it.h / 2)}" fill="${it.color}14" stroke="${it.color}" stroke-width="1.6" />
-            <text x="${cx.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="middle" font-size="${it.fs}" font-weight="600" fill="#1C2A24">${txt}</text>
+            <text x="${cx.toFixed(1)}" y="${y0.toFixed(1)}" text-anchor="middle" font-size="${it.arFs}" font-weight="700" fill="#12201C" direction="rtl">${arTxt}</text>
+            ${it.enLines.length ? `<text x="${cx.toFixed(1)}" y="${enY.toFixed(1)}" text-anchor="middle" font-size="${it.enFs}" fill="#5A6B67" direction="ltr">${enTxt}</text>` : ''}
         </g>`;
     }).join('');
     const ccx = ox, ccy = oy;
@@ -1768,13 +1775,7 @@ function viewLecture(lec) {
                     </div>
                 </div>
             </div>` : ''}
-            <div class="card row">
-                <span class="col"><span class="bold" style="font-size:13px">من المحاضرة دي</span><span class="small muted">جاهزة للمذاكرة</span></span>
-                <span class="row" style="gap:8px">
-                    <span class="pill">${(d.flashcards || []).length} كارت</span>
-                    <span class="pill amber">${(d.questions || []).length} سؤال</span>
-                </span>
-            </div>`;
+            `;
     } else if (tab === 'points') {
         body = `<div class="paper" id="paper">
             ${paperHead(lec, '')}
@@ -2624,6 +2625,23 @@ function searchHints() {
         ${sugg.length ? `<div class="col" style="gap:8px"><span class="small muted">جرّب من محاضراتك</span><div class="row wrap" style="gap:8px">${sugg.slice(0, 8).map((q) => chip(q)).join('')}</div></div>` : ''}
         <div class="empty">ابحث في الملخصات والنقط والكروت والأسئلة والنصوص بتاعة كل محاضراتك.</div>
     </div>`;
+}
+
+async function showTerm(term) {
+    if (!term) return;
+    const lec = state.lectures.find((l) => l.id === state.route.id);
+    const d = (lec && lec.data) || {};
+    const context = [d.summary, (d.key_points || []).map((k) => (k.term || '') + ': ' + (k.explanation || '')).join(' | ')]
+        .filter(Boolean).join('\n').slice(0, 1800);
+    state.ui.term = { term, meaning: '', loading: true };
+    render();
+    try {
+        const out = await callApi('/term', { term, context });
+        state.ui.term = { term, meaning: out.meaning || '', loading: false };
+    } catch (err) {
+        state.ui.term = { term, meaning: (err && err.message) || 'مش قادر أجيب المعنى دلوقتي.', loading: false };
+    }
+    render();
 }
 
 function viewSearch() {
@@ -3778,20 +3796,7 @@ document.addEventListener('click', async (e) => {
         render();
     } else if (a === 'term') {
         e.stopPropagation();
-        const term = btn.dataset.term || '';
-        const lec = state.lectures.find((l) => l.id === state.route.id);
-        const d = (lec && lec.data) || {};
-        const context = [d.summary, (d.key_points || []).map((k) => (k.term || '') + ': ' + (k.explanation || '')).join(' | ')]
-            .filter(Boolean).join('\n').slice(0, 1800);
-        state.ui.term = { term, meaning: '', loading: true };
-        render();
-        try {
-            const out = await callApi('/term', { term, context });
-            state.ui.term = { term, meaning: out.meaning || '', loading: false };
-        } catch (err) {
-            state.ui.term = { term, meaning: (err && err.message) || 'مش قادر أجيب المعنى دلوقتي.', loading: false };
-        }
-        render();
+        await showTerm(btn.dataset.term || '');
     } else if (a === 'compare') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (!lec) return;
@@ -4011,6 +4016,16 @@ document.addEventListener('input', (e) => {
         if (el) { el.focus(); const v = el.value; try { el.setSelectionRange(v.length, v.length); } catch (err) { /* ignore */ } }
     }
 });
+
+let wTimer = null;
+let wClear = () => { if (wTimer) { clearTimeout(wTimer); wTimer = null; } };
+document.addEventListener('pointerdown', (e) => {
+    const el = e.target && e.target.closest ? e.target.closest('.w') : null;
+    if (!el) return;
+    wClear();
+    wTimer = setTimeout(() => { wTimer = null; showTerm(el.dataset.w || ''); }, 520);
+}, true);
+['pointerup', 'pointercancel', 'pointerleave', 'scroll'].forEach((ev) => document.addEventListener(ev, () => wClear(), true));
 
 document.addEventListener('keydown', (e) => {
     if (e.target && e.target.id === 'askinput' && e.key === 'Enter' && !e.shiftKey) {
