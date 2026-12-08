@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.17';
+const APP_VERSION = '0.41.18';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2379,13 +2379,19 @@ async function loadGroup(subject) {
 function viewGroup() {
     const g = state.ui.group;
     const subject = state.route.id || g.subject || '';
-    if (!g.loading && !g.items.length && !g.error) loadGroup(subject);
     const college = state.settings.faculty || '';
+    if (!g.loading && !g.items.length && !g.error && subject && college) loadGroup(subject);
     let body = '';
-    if (g.loading) {
+    if (!subject || !college) {
+        body = `<div class="card"><div class="col" style="gap:10px">
+            <span class="bold" style="font-size:14px">لسه محددتش كليتك</span>
+            <span class="small muted">مذاكرة جماعية بتجيب أسئلة من محاضرات زمايلك في نفس الكلية. حدد كليتك وسنتك في «حسابي»، وبعدين افتح المادة من المكتبة واضغط «مذاكرة جماعية».</span>
+            <button class="btn small" data-action="nav" data-to="settings">افتح حسابي</button>
+        </div></div>`;
+    } else if (g.loading) {
         body = '<div class="card sand"><div class="row"><span class="bold">بجيب أسئلة المادة…</span><span class="spinner"></span></div></div>';
     } else if (g.error) {
-        body = `<div class="card"><div class="col" style="gap:8px"><span class="small">${esc(g.error)}</span>
+        body = `<div class="card"><div class="col" style="gap:8px"><span class="small">${esc(g.error || 'مش قادر أجيب الأسئلة دلوقتي. جرّب تاني بعد شوية.')}</span>
             <button class="btn small ghost" data-action="group-reload" data-subject="${esc(subject)}">جرّب تاني</button></div></div>`;
     } else if (g.done) {
         const total = g.items.length;
