@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.37.5';
+const APP_VERSION = '0.37.6';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1954,7 +1954,14 @@ function viewLecture(lec) {
             <div class="small muted" style="margin-bottom:4px">${m.role === 'user' ? 'إنت' : 'دكتوري'}</div>
             <div style="font-size:14px;line-height:1.9">${slideChips(rich(m.content))}</div>
         </div>`).join('');
+        const sugg = (d.key_points || []).slice(0, 3).map((p) => {
+            const t = String((p && p.term) || '').trim();
+            if (!t) return '';
+            const q = 'يعني إيه ' + t + '؟';
+            return `<button class="pill" data-action="ask-q" data-q="${esc(q)}" style="margin:0 0 6px 6px">${esc(q)}</button>`;
+        }).join('');
         body = `${msgs || '<div class="empty">اسأل أي حاجة في المحاضرة دي، وهجاوبك من كلام الدكتور بس.</div>'}
+        ${sugg ? `<div style="margin:10px 0 2px"><span class="small muted" style="display:block;margin-bottom:6px">أسئلة سريعة من المحاضرة</span>${sugg}</div>` : ''}
         ${state.ui.asking ? '<div class="card row"><span class="bold">بيفكر…</span><span class="spinner"></span></div>' : ''}
         <div class="card" style="margin-top:10px">
             <textarea id="askinput" rows="2" placeholder="اكتب سؤالك…" style="width:100%;border:0;outline:0;font:inherit;resize:none;background:transparent;color:inherit">${esc(state.ui.askPrefill || '')}</textarea>
@@ -1968,8 +1975,8 @@ function viewLecture(lec) {
                     <span class="pill grey">سلايد ${p.n}</span>
                     <button class="pill" data-action="ask-slide" data-n="${p.n}">اسأل عن السلايد</button>
                 </div>
-                <div class="bold" dir="auto" style="font-size:13px;margin-bottom:6px">${rich(p.title || '')}</div>
-                <div class="transcript" dir="auto" style="font-size:12.5px">${rich(p.text || '')}</div>
+                <div class="bold" dir="auto" style="font-size:14px;margin-bottom:6px">${rich(p.title || '')}</div>
+                <div class="transcript" dir="auto" style="font-size:13.5px;line-height:2">${rich(p.text || '')}</div>
             </div>`).join('')
             : '<div class="empty">مفيش سلايدات في المحاضرة دي. ارفع ملف الـPDF تاني.</div>';
     } else {
@@ -3737,6 +3744,11 @@ document.addEventListener('click', async (e) => {
         render();
         const el = document.getElementById('slide-' + n);
         if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } else if (a === 'ask-q') {
+        state.ui.askPrefill = btn.dataset.q || '';
+        render();
+        const el = document.getElementById('askinput');
+        if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* ignore */ } }
     } else if (a === 'ask-slide') {
         state.ui.askPrefill = 'اشرحلي سلايد ' + btn.dataset.n + ' بالتفصيل، واربطه باللي قبله.';
         state.route.tab = 'ask';
