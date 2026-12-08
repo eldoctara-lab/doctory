@@ -86,7 +86,7 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 }
 .btn:disabled { opacity: .55; }
 .btn.ghost { background: var(--paper); color: var(--ink2); border: 1.5px solid var(--line); }
-.btn.small { width: auto; padding: 9px 14px; font-size: 12.5px; border-radius: 12px; }
+.btn.small { width: auto; padding: 9px 14px; font-size: 12.5px; border-radius: 12px; white-space: nowrap; }
 .btn.danger { background: var(--red-soft); color: var(--red); }
 
 /* ---------- home ---------- */
