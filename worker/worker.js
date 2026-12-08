@@ -72,95 +72,29 @@ function safeExtras(extra) {
     .slice(0, 4);
 }
 
+// سجل تشغيلي في KV نفسه (آخر ٥٠ خطأ) — مفيش جيتهاب ولا ريبو عام.
+// كل مدخل فيه بس: رقم الطلب، النوع، الوقت، كود الخطأ، الحجم/الأجزاء.
+const OPS_MAX = 50;
 async function notifyQueueIssue(env, meta) {
-  const tok = env.GH_ISSUES_TOKEN;
-  if (!tok) return false;
+  if (!env || !env.COUNTER) return false;
   try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 4000);
-    const res = await fetch('https://api.github.com/repos/' + GH_REPO + '/issues', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + tok,
-        Accept: 'application/vnd.github+json',
-        'Content-Type': 'application/json',
-        'User-Agent': 'doctory-queue',
-      },
-      body: JSON.stringify({
-        title: meta.id + ' | ' + (meta.kind || 'request'),
-        body: [
-          '- id: ' + meta.id,
-          '- kind: ' + (meta.kind || ''),
-          '- at (UTC): ' + new Date(meta.ts).toISOString(),
-          '- reason: ' + (meta.reason || '-'),
-          '- age at filing: 0h',
-        ].concat(safeExtras(meta.extra)).join('\n'),
-      }),
-      signal: ctl.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) {
-      try { await env.COUNTER.put('ghlast', res.status + ' ' + (await res.text()).slice(0, 160)); } catch (e) { /* ignore */ }
-      return false;
-    }
-    const out = await res.json().catch(() => null);
-    if (out && out.number && env.COUNTER) {
-      try { await env.COUNTER.put('rqgh:' + meta.id, String(out.number), { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ }
-    }
+    const entry = {
+      id: String(meta.id || '').slice(0, 60),
+      kind: String(meta.kind || '').slice(0, 20),
+      at: new Date(Number(meta.ts) || Date.now()).toISOString(),
+      reason: String(meta.reason || '-').slice(0, 40),
+      size: (safeExtras(meta.extra).join(' ').slice(0, 60)) || '-',
+    };
+    let arr = [];
+    try { const raw = await env.COUNTER.get('opslog'); arr = raw ? JSON.parse(raw) : []; } catch (e) { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    arr.unshift(entry);
+    if (arr.length > OPS_MAX) arr = arr.slice(0, OPS_MAX);
+    await env.COUNTER.put('opslog', JSON.stringify(arr));
     return true;
-  } catch (e) { return false; }
-}
-
-// تقسيم نص الصوت لأجزاء <= 4000 حرف، والقطع عند آخر نهاية جملة قبل الحد (مش في نص جملة).
-function splitTtsParts(text, max) {
-  const t = String(text || '').replace(/\r/g, '').trim();
-  const out = [];
-  let rest = t;
-  const ends = ['.', '!', '?', '؟', '؛', ';', '\n'];
-  while (rest.length > max) {
-    let cut = -1;
-    for (let i = max; i > Math.floor(max * 0.4); i--) {
-      if (ends.indexOf(rest[i - 1]) > -1) { cut = i; break; }
-    }
-    if (cut < 0) {
-      const sp = rest.lastIndexOf(' ', max);
-      cut = sp > Math.floor(max * 0.4) ? sp : max;
-    }
-    const piece = rest.slice(0, cut).trim();
-    if (piece) out.push(piece);
-    rest = rest.slice(cut).trim();
+  } catch (e) {
+    return false;
   }
-  if (rest) out.push(rest);
-  return out;
-}
-
-// صوت Gemini اتخنق (كوتا/مفتاح): الطلب بيتسجل في الطابور مرة واحدة لكل نص، وبيتفتح issue فورًا.
-async function enqueueTtsOnce(env, text, voice, lang, reason) {
-  const dedupe = 'qt:' + shortHash(String(text) + '|' + voice + '|' + lang);
-  try {
-    const seen = env.COUNTER ? await env.COUNTER.get(dedupe) : null;
-    if (seen) return seen;
-  } catch (e) { /* ignore */ }
-  const id = await enqueueReq(env, 'tts', { text: String(text).slice(0, 800), voice, lang }, reason, 'tts');
-  if (id && env.COUNTER) { try { await env.COUNTER.put(dedupe, id, { expirationTtl: 86400 }); } catch (e) { /* ignore */ } }
-  return id;
-}
-
-async function enqueueReq(env, kind, payload, reason, device, extra, silent) {
-  if (!env.COUNTER) return '';
-  const id = 'rq-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const ts = Date.now();
-  const meta = { id, kind: String(kind || '').slice(0, 20), ts, device: String(device || 'anon').slice(0, 40), reason: String(reason || '').slice(0, 120) };
-  if (Array.isArray(extra) && extra.length) meta.extra = extra.slice(0, 8).map((x) => String(x).slice(0, 300));
-  if (payload && typeof payload === 'object' && (payload.lecture || payload.title || payload.chars)) {
-    meta.summary = [payload.lecture ? 'lec:' + String(payload.lecture).slice(0, 40) : '', payload.title ? String(payload.title).slice(0, 60) : '', payload.chars ? payload.chars + ' chars' : '', payload.estSec ? '~' + payload.estSec + 's' : ''].filter(Boolean).join(' · ').slice(0, 160);
-  }
-  try {
-    await env.COUNTER.put('rq:' + id, JSON.stringify({ ...meta, payload: payload || null }), { expirationTtl: QUEUE_TTL });
-    await env.COUNTER.put('rqidx:' + ts + ':' + id, JSON.stringify(meta), { expirationTtl: QUEUE_TTL });
-  } catch (e) { return ''; }
-  if (!silent) await notifyQueueIssue(env, meta);
-  return id;
 }
 
 function queuedReply(id, extra) {
@@ -339,13 +273,21 @@ async function transcribeAudio(env, buf, type) {
   return null;
 }
 
+function randomHex(n) {
+  const bytes = new Uint8Array(n);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+  return out;
+}
+
 async function enqueuePart(env, jobId, n, buf, type) {
   const key = 'qj:' + jobId + ':' + n;
   await env.COUNTER.put(key, JSON.stringify({ type, audio: b64(new Uint8Array(buf)) }), { expirationTtl: 172800 });
   let job = null;
   try { const raw = await env.COUNTER.get('qjob:' + jobId); job = raw ? JSON.parse(raw) : null; } catch (e) { job = null; }
   const isNewJob = !job;
-  if (!job) job = { id: jobId, created: Date.now(), parts: {}, state: 'queued' };
+  if (!job) job = { id: jobId, created: Date.now(), parts: {}, state: 'queued', key: randomHex(24) };
   job.parts[n] = { state: 'queued', at: Date.now() };
   job.state = 'queued';
   await env.COUNTER.put('qjob:' + jobId, JSON.stringify(job), { expirationTtl: QUEUE_TTL });
@@ -628,15 +570,15 @@ export default {
           const st = Number((e && e.status) || 0);
           // ٤٠٠/٤١٣ = الملف نفسه غلط، مفيش فايدة من الطابور. ٤٢٩/٥xx/شبكة = الطلب بيدخل الطابور.
           if (!st || st === 429 || st >= 500) {
-            await enqueuePart(env, jobId, partNo, buf, type);
-            return queuedReply(jobId, { jobId, part: partNo });
+            const ej = await enqueuePart(env, jobId, partNo, buf, type);
+            return queuedReply(jobId, { jobId, part: partNo, jobKey: (ej && ej.key) || '' });
           }
           return json({ error: (e && e.message) || 'التفريغ وقع.', detail: (e && e.detail) || '' }, 502);
         }
         if (!tr) {
           // كل المزوّدين خلصوا النهارده: الجزء بيدخل الطابور ويتفرّغ أول ما الحد يتجدد.
-          await enqueuePart(env, jobId, partNo, buf, type);
-          return queuedReply(jobId, { jobId, part: partNo });
+          const ej2 = await enqueuePart(env, jobId, partNo, buf, type);
+          return queuedReply(jobId, { jobId, part: partNo, jobKey: (ej2 && ej2.key) || '' });
         }
         const data = { text: tr.text };
         let newSid = sid;
@@ -892,6 +834,16 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
         }));
         return json({ items });
       }
+      if (url.pathname === '/ops') {
+        // سجل الأخطاء التشغيلي: مقفول على مفتاح تشغيلي في الهيدر.
+        const ok = String(req.headers.get('x-ops-key') || url.searchParams.get('k') || '');
+        if (!env.OPS_KEY || ok !== env.OPS_KEY) return json({ error: 'محمي.' }, 403);
+        const n = Math.min(50, Math.max(1, Number(url.searchParams.get('n') || '50') || 50));
+        let arr = [];
+        try { const raw = await env.COUNTER.get('opslog'); arr = raw ? JSON.parse(raw) : []; } catch (e) { arr = []; }
+        if (!Array.isArray(arr)) arr = [];
+        return json({ count: arr.length, items: arr.slice(0, n) });
+      }
       if (url.pathname === '/queue' && req.method === 'POST') {
         // إعادة محاولة لطلب واقف: بنرجّع الأجزاء الفاشلة للطابور بدل ما الطالب يرفع الصوت تاني.
         let body = null;
@@ -901,6 +853,8 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
         let rjob = null;
         try { const raw = await env.COUNTER.get('qjob:' + rid); rjob = raw ? JSON.parse(raw) : null; } catch (e) { rjob = null; }
         if (!rjob) return json({ error: 'الطلب ده مش موجود عندنا. ارفع المحاضرة تاني.' }, 404);
+        const rk = String((body && body.k) || req.headers.get('x-job-key') || '');
+        if (rjob.key && rk !== rjob.key) return json({ error: 'الطلب ده مش بتاعك.' }, 403);
         const rcount = Number(rjob.retries) || 0;
         if (rcount >= 3) return json({ error: 'جربنا ٣ مرات. ارفع المحاضرة تاني من الملف الأصلي.' }, 429);
         Object.keys(rjob.parts || {}).forEach((n) => {
@@ -949,6 +903,10 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
         if (!job) return json({ state: 'unknown' });
         if (job.state !== 'ready') {
           try { job = await drainOne(env, 'qjob:' + id, job); } catch (e) { /* ignore */ }
+        }
+        const given = String(url.searchParams.get('k') || req.headers.get('x-job-key') || '');
+        if (job.key && given !== job.key) {
+          return json({ state: job.state, parts: Object.keys(job.parts || {}).length, locked: true });
         }
         const nums = Object.keys(job.parts || {}).sort((a, b) => Number(a) - Number(b));
         const done = nums.filter((n) => job.parts[n].state === 'done');

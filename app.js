@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.8';
+const APP_VERSION = '0.41.9';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -709,6 +709,8 @@ async function transcribeInParts(blob, lec) {
             const qe = new Error('queued');
             qe.queued = true;
             qe.jobId = out.jobId || jobId;
+            qe.jobKey = out.jobKey || '';
+            if (lec && out.jobKey) { lec.qkey = out.jobKey; saveLectures(); }
             throw qe;
         }
         if (out.sid) sid = out.sid;
@@ -742,6 +744,8 @@ async function transcribe(blob, lec) {
             const qe = new Error(out.message || 'طلبك في الطابور، جاهز خلال ساعات.');
             qe.queued = true;
             qe.jobId = out.jobId || out.queueId || '';
+            qe.jobKey = out.jobKey || '';
+            if (lec && out.jobKey) { lec.qkey = out.jobKey; saveLectures(); }
             throw qe;
         }
         text = out.text || '';
@@ -757,7 +761,7 @@ async function pollQueue(lec) {
     const tick = async () => {
         let st = null;
         try {
-            const r = await fetch(API_BASE + '/queue?id=' + encodeURIComponent(lec.qjob));
+            const r = await fetch(API_BASE + '/queue?id=' + encodeURIComponent(lec.qjob) + (lec.qkey ? '&k=' + encodeURIComponent(lec.qkey) : ''));
             st = await r.json();
         } catch (e) { st = null; }
         if (st && st.state === 'ready' && st.text) {
@@ -4163,7 +4167,7 @@ document.addEventListener('click', async (e) => {
         const lc = state.lectures.find((x) => x.id === btn.dataset.id);
         if (lc && lc.qjob) {
             try {
-                const r = await fetch(API_BASE + '/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: lc.qjob }) });
+                const r = await fetch(API_BASE + '/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: lc.qjob, k: lc.qkey || '' }) });
                 const jr = await r.json();
                 if (jr && jr.error) { toast(jr.error); }
                 else {
