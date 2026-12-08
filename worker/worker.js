@@ -57,6 +57,7 @@ async function bump(env, key) {
 /* ---------- طابور الطلبات: أي طلب مش قادر يتنفذ بيتسجل ويتنفذ بعدين ---------- */
 const QUEUE_TTL = 604800;      // ٧ أيام: الطلب يفضل متاح للمراجعة
 const QUEUE_STALE_H = 24;      // بعد ٢٤ ساعة لازم يبان للمراجعة
+const QUEUE_MAX_TRIES = 3;     // بعد ٣ محاولات بنقول للطالب إن التفريغ فشل بدل ما يفضل معلق
 const QUEUED_MSG = 'طلبك في الطابور، جاهز خلال ساعات.';
 
 const GH_REPO = 'eldoctara-lab/pyramid-nights-releases';
@@ -354,20 +355,31 @@ async function drainOne(env, keyName, job) {
     if (job.state === 'ready') return job;
     const nums = Object.keys(job.parts || {}).filter((n) => job.parts[n].state === 'queued');
     for (const n of nums) {
+      const part = job.parts[n];
       let rec = null;
       try { const raw = await env.COUNTER.get('qj:' + job.id + ':' + n); rec = raw ? JSON.parse(raw) : null; } catch (e) { rec = null; }
-      if (!rec) { job.parts[n].state = 'lost'; continue; }
+      if (!rec) { part.state = 'failed'; part.err = 'الصوت المحفوظ للجزء ده مش موجود.'; continue; }
       const bytes = Uint8Array.from(atob(rec.audio), (c) => c.charCodeAt(0));
       let out = null;
       try { out = await transcribeAudio(env, bytes.buffer, rec.type || 'audio/wav'); } catch (e) { out = null; }
-      if (!out) break; // لسه مفيش طاقة
+      if (!out) {
+        // المحاولة فشلت: بنعدّها. بعد QUEUE_MAX_TRIES بنعلّم الجزء فاشل بدل ما يفضل معلّق للأبد.
+        part.attempts = (Number(part.attempts) || 0) + 1;
+        part.lastTry = Date.now();
+        if (part.attempts >= QUEUE_MAX_TRIES) { part.state = 'failed'; part.err = 'المزوّد رفض الملف ' + part.attempts + ' مرات.'; }
+        await env.COUNTER.put(keyName, JSON.stringify(job), { expirationTtl: QUEUE_TTL });
+        if (part.state === 'queued') break; // لسه فيه محاولات، بنستنى الدورة الجاية
+        continue;
+      }
       await env.COUNTER.put('qtext:' + job.id + ':' + n, out.text, { expirationTtl: 172800 });
       await env.COUNTER.delete('qj:' + job.id + ':' + n);
-      job.parts[n].state = 'done';
+      part.state = 'done';
     }
     const states = Object.keys(job.parts || {}).map((n) => job.parts[n].state);
-    job.state = states.length && states.every((x) => x === 'done') ? 'ready' : 'queued';
-    await env.COUNTER.put(keyName, JSON.stringify(job), { expirationTtl: 172800 });
+    const anyFailed = states.some((x) => x === 'failed' || x === 'lost');
+    job.state = states.length && states.every((x) => x === 'done') ? 'ready' : (anyFailed ? 'failed' : 'queued');
+    if (job.state === 'failed' && !job.errAt) job.errAt = Date.now();
+    await env.COUNTER.put(keyName, JSON.stringify(job), { expirationTtl: QUEUE_TTL });
     return job;
 }
 
@@ -871,6 +883,28 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
         }));
         return json({ items });
       }
+      if (url.pathname === '/queue' && req.method === 'POST') {
+        // إعادة محاولة لطلب واقف: بنرجّع الأجزاء الفاشلة للطابور بدل ما الطالب يرفع الصوت تاني.
+        let body = null;
+        try { body = await req.json(); } catch (e) { body = null; }
+        const rid = String((body && body.id) || '').trim().slice(0, 60);
+        if (!rid) return json({ error: 'محتاجين رقم الطلب.' }, 400);
+        let rjob = null;
+        try { const raw = await env.COUNTER.get('qjob:' + rid); rjob = raw ? JSON.parse(raw) : null; } catch (e) { rjob = null; }
+        if (!rjob) return json({ error: 'الطلب ده مش موجود عندنا. ارفع المحاضرة تاني.' }, 404);
+        const rcount = Number(rjob.retries) || 0;
+        if (rcount >= 3) return json({ error: 'جربنا ٣ مرات. ارفع المحاضرة تاني من الملف الأصلي.' }, 429);
+        Object.keys(rjob.parts || {}).forEach((n) => {
+          const p = rjob.parts[n];
+          if (p && (p.state === 'failed' || p.state === 'lost')) { p.state = 'queued'; p.attempts = 0; delete p.err; }
+        });
+        rjob.retries = rcount + 1;
+        rjob.state = 'queued';
+        delete rjob.errAt;
+        await env.COUNTER.put('qjob:' + rid, JSON.stringify(rjob), { expirationTtl: QUEUE_TTL });
+        try { rjob = await drainOne(env, 'qjob:' + rid, rjob); } catch (e) { /* ignore */ }
+        return json({ state: rjob.state, parts: Object.keys(rjob.parts || {}).length, retries: rjob.retries });
+      }
       if (url.pathname === '/queue') {
         const id = String(url.searchParams.get('id') || '').trim().slice(0, 60);
         if (!id) {
@@ -911,7 +945,9 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
         for (const n of done) {
           try { const t = await env.COUNTER.get('qtext:' + id + ':' + n); if (t) text += (text ? '\n' : '') + t; } catch (e) { /* ignore */ }
         }
-        return json({ state: job.state, parts: nums.length, done: done.length, text: job.state === 'ready' ? text : '' });
+        const failedN = nums.filter((n) => job.parts[n].state === 'failed' || job.parts[n].state === 'lost').length;
+        const tries = nums.reduce((m, n) => Math.max(m, Number(job.parts[n].attempts) || 0), 0);
+        return json({ state: job.state, parts: nums.length, done: done.length, text: job.state === 'ready' ? text : '', failed: failedN, tries, retries: Number(job.retries) || 0, canRetry: (Number(job.retries) || 0) < 3 });
       }
       if (url.pathname === '/tts') {
         // خطة ب للصوت: MP3 من جوجل (فصحى) لما الجهاز ما يكونش فيه صوت عربي.
@@ -933,49 +969,6 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
         const buf = await r.arrayBuffer();
         if (env.COUNTER && buf.byteLength) { try { await env.COUNTER.put(key, buf, { expirationTtl: 604800 }); } catch (e) { /* ignore */ } }
         return new Response(buf, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
-      }
-      if (url.pathname === '/tts3') {
-        // صوت مايكروسوفت نيرال (Edge TTS) — مجاني وبدون مفتاح.
-        const text = String(url.searchParams.get('text') || '').slice(0, 600).trim();
-        if (!text) return json({ error: 'مفيش نص.' }, 400);
-        const voice = String(url.searchParams.get('voice') || 'ar-EG-ShakirNeural').slice(0, 40);
-        const ck = 'e3:' + voice + ':' + shortHash(text);
-        if (env.COUNTER) {
-          const hit = await env.COUNTER.get(ck, { type: 'arrayBuffer' });
-          if (hit && hit.byteLength) return new Response(hit, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
-        }
-        const TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-        const wsUrl = 'https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=' + TOKEN + '&ConnectionId=' + crypto.randomUUID().replace(/-/g, '');
-        const resp = await fetch(wsUrl, { headers: { Upgrade: 'websocket' } });
-        const ws = resp.webSocket;
-        if (!ws) return json({ error: 'الاتصال بصوت مايكروسوفت فشل (' + resp.status + ').' }, 502);
-        ws.accept();
-        const chunks = [];
-        const done = new Promise((resolve) => {
-          ws.addEventListener('message', (ev) => {
-            if (typeof ev.data === 'string') { if (ev.data.indexOf('turn.end') > -1) resolve(); return; }
-            const arr = new Uint8Array(ev.data);
-            const hl = (arr[0] << 8) | arr[1];
-            const payload = arr.slice(2 + hl);
-            if (payload.length) chunks.push(payload);
-          });
-          ws.addEventListener('close', () => resolve());
-          ws.addEventListener('error', () => resolve());
-        });
-        const ts = new Date().toISOString();
-        ws.send('X-Timestamp:' + ts + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n' + JSON.stringify({ context: { synthesis: { audio: { metadataoptions: { sentenceBoundaryEnabled: false, wordBoundaryEnabled: false }, outputFormat: 'audio-24khz-48kbitrate-mono-mp3' } } } }));
-        const safe = text.replace(/[<&>]/g, ' ');
-        const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ar-EG'><voice name='" + voice + "'><prosody rate='-4%'>" + safe + '</prosody></voice></speak>';
-        ws.send('X-RequestId:' + crypto.randomUUID().replace(/-/g, '') + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + ts + 'Z\r\nPath:ssml\r\n\r\n' + ssml);
-        await done;
-        try { ws.close(); } catch (e) { /* ignore */ }
-        const total = chunks.reduce((n, c) => n + c.length, 0);
-        if (!total) return json({ error: 'مفيش صوت رجع من مايكروسوفت.' }, 502);
-        const out = new Uint8Array(total);
-        let o = 0;
-        for (const c of chunks) { out.set(c, o); o += c.length; }
-        if (env.COUNTER) { try { await env.COUNTER.put(ck, out.buffer, { expirationTtl: 604800 }); } catch (e) { /* ignore */ } }
-        return new Response(out.buffer, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
       }
       if (url.pathname === '/tts-job' && req.method === 'POST') {
         // طلب صوت كامل (سكريبت فيديو أو قراءة ملخص) لما كوتا Gemini تخلص:

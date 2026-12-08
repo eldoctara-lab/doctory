@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.3';
+const APP_VERSION = '0.41.4';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -764,6 +764,7 @@ async function pollQueue(lec) {
             clearInterval(queueTimers[lec.id]);
             delete queueTimers[lec.id];
             lec.qparts = null;
+            lec.qstate = '';
             try {
                 state.upload = { busy: true, pct: 97, stage: 'بيحلّل المحاضرة', parts: 0, part: 0 };
                 render();
@@ -785,6 +786,15 @@ async function pollQueue(lec) {
                 state.upload = { busy: false, pct: 0, stage: '', parts: 0, part: 0 };
                 render();
             }
+            return;
+        }
+        if (st && st.state === 'failed') {
+            clearInterval(queueTimers[lec.id]);
+            delete queueTimers[lec.id];
+            lec.qstate = 'failed';
+            lec.qmsg = 'التفريغ مقدرش يكمل بعد ٣ محاولات. الصوت محفوظ عندنا — اضغط «جرّب تاني» وهنحاول تاني من غير ما ترفع تاني.';
+            saveLectures();
+            render();
             return;
         }
         if (st && typeof st.done === 'number' && st.parts) {
@@ -1799,13 +1809,15 @@ function viewLecture(lec) {
             <div class="small muted" id="up-txt" style="margin-top:6px">${esc((up.stage || '') + (up.parts ? ' · جزء ' + (up.part || 1) + ' من ' + up.parts : '') + (up.pct ? ' · ' + up.pct + '%' : ''))}</div></div>`;
     } else if (lec.status === 'queued') {
         const done = lec.qdone || 0, total = lec.qparts || 0;
-        body = `<div class="card sand">
+        const qfail = lec.qstate === 'failed';
+        body = `<div class="card sand"${qfail ? ' style="border-color:#F0C9C4;background:var(--red-soft)"' : ''}>
             <div class="col" style="gap:8px">
-                <span class="bold">محاضرتك في الطابور</span>
+                <span class="bold"${qfail ? ' style="color:var(--red)"' : ''}>${qfail ? 'التفريغ وقف' : 'محاضرتك في الطابور'}</span>
                 <span class="small muted">${esc(lec.qmsg || 'الحد المجاني للتفريغ خلص النهارده. محاضرتك محفوظة عندنا وهتتفّرغ لوحدها أول ما الحد يتجدد — مش محتاج تعمل حاجة، وتقدر تقفل التطبيق.')}</span>
-                ${total ? `<div class="progress" style="margin-top:4px"><i style="width:${Math.max(4, Math.round((done / total) * 100))}%"></i></div>
-                <span class="small muted">خلص ${done} من ${total} جزء</span>` : '<span class="small muted">هنبدأ فيها أول ما الحد يتجدد.</span>'}
-                <span class="small" style="color:#0E7C6B">التقدير: خلال ساعات، على حسب الطابور.</span>
+                ${qfail ? '' : (total ? `<div class="progress" style="margin-top:4px"><i style="width:${Math.max(4, Math.round((done / total) * 100))}%"></i></div>
+                <span class="small muted">خلص ${done} من ${total} جزء</span>` : '<span class="small muted">هنبدأ فيها أول ما الحد يتجدد.</span>')}
+                ${qfail ? '' : '<span class="small" style="color:#0E7C6B">التقدير: خلال ساعات، على حسب الطابور.</span>'}
+                ${qfail && lec.qjob ? `<button class="btn small" data-action="queue-retry" data-id="${lec.id}">جرّب تاني</button>` : ''}
                 ${lec.qjob ? `<button class="btn small ghost" data-action="queue-check" data-id="${lec.id}">اتأكد دلوقتي</button>` : ''}
             </div>
         </div>`;
@@ -4088,6 +4100,23 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'queue-check') {
         const lc = state.lectures.find((x) => x.id === btn.dataset.id);
         if (lc) { await pollQueue(lc); toast('بنشوف الطابور…'); }
+    } else if (a === 'queue-retry') {
+        const lc = state.lectures.find((x) => x.id === btn.dataset.id);
+        if (lc && lc.qjob) {
+            try {
+                const r = await fetch(API_BASE + '/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: lc.qjob }) });
+                const jr = await r.json();
+                if (jr && jr.error) { toast(jr.error); }
+                else {
+                    lc.qstate = 'queued';
+                    lc.qmsg = '';
+                    saveLectures();
+                    render();
+                    pollQueue(lc);
+                    toast(jr && jr.state === 'ready' ? 'خلص التفريغ' : 'رجعنا الطلب للطابور');
+                }
+            } catch (e) { toast('النت قطع. جرّب تاني.'); }
+        }
     } else if (a === 'resume') {
         processLecture(btn.dataset.id, { resume: true });
     } else if (a === 'dash-period') {
