@@ -2067,7 +2067,7 @@ function viewLecture(lec) {
     <div class="screen">
         <div class="lecture-head">
             <h2>${rich(lec.title)}</h2>
-            <span class="small muted">${rich(lec.subject || 'محاضرة')} · ${lec.durationSec ? fmtClock(lec.durationSec) : todayLabel(lec.createdAt)}${lec.bytes ? ' · ' + fmtBytes(lec.bytes) : ''}</span>
+            <span class="small muted">${rich(lec.subject || 'محاضرة')} · ${lec.durationSec ? fmtClock(lec.durationSec) : todayLabel(lec.createdAt)}</span>
         </div>
         <div class="tabs">
             ${tabs.map(([k, label]) => `<button class="tab ${tab === k ? 'active' : ''}" data-action="tab" data-tab="${k}">${label}${newBadge(k)}</button>`).join('')}
