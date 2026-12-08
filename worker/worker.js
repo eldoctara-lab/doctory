@@ -712,7 +712,7 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
           body: JSON.stringify({
             model: LLM_MODEL,
             temperature: 0.3,
-            max_tokens: 40,
+            max_tokens: 700,
             messages: [
               { role: 'system', content: TITLE_PROMPT },
               { role: 'user', content: 'العنوان الحالي: ' + title + '\n\nأول المحاضرة:\n' + summary + '\n\nأهم النقط:\n' + points.join('\n') },
@@ -724,8 +724,12 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
           return json({ error: 'مش قادر أسمّي المحاضرة دلوقتي (' + res.status + ').', detail: t.slice(0, 200) }, res.status === 429 ? 429 : 502);
         }
         const out = await res.json();
-        const raw = (((out.choices || [])[0] || {}).message || {}).content || '';
-        const titleAr = String(raw).replace(/[\r\n]+/g, ' ').replace(/["'`*«»]/g, '').replace(/^محاضرة\s*[:：-]?\s*/, '').trim().slice(0, 70);
+        const msg = (((out.choices || [])[0] || {}).message) || {};
+        let raw = String(msg.content || '');
+        if (!raw.trim() && msg.reasoning) raw = String(msg.reasoning);
+        const lines = raw.split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean);
+        const pick = lines.filter((x) => /[\u0600-\u06FF]/.test(x)).pop() || lines.pop() || '';
+        const titleAr = String(pick).replace(/["'`*«»]/g, '').replace(/^(العنوان|عنوان المحاضرة)\s*[:：-]?\s*/, '').replace(/^محاضرة\s*[:：-]?\s*/, '').trim().slice(0, 70);
         if (!titleAr) return json({ error: 'مفيش عنوان واضح.' }, 502);
         await bump(env, `n:${today()}:${device}`);
         return json({ title_ar: titleAr });
