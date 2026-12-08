@@ -60,9 +60,18 @@ const QUEUE_STALE_H = 24;      // بعد ٢٤ ساعة لازم يبان للم�
 const QUEUE_MAX_TRIES = 3;     // بعد ٣ محاولات بنقول للطالب إن التفريغ فشل بدل ما يفضل معلق
 const QUEUED_MSG = 'طلبك في الطابور، جاهز خلال ساعات.';
 
-const GH_REPO = 'eldoctara-lab/pyramid-nights-releases';
+const GH_REPO = 'eldoctara-lab/doctory-ops'; // ريبو PRIVATE: السجل التشغيلي ممنوع يبان للعامة
 
 // بلاغ فوري: issue في GitHub فيه id والنوع والتوقيت والسبب بس. مفيش نص ولا بيانات طالب.
+// سماح بس بأرقام الحجم/الأجزاء: ممنوع أي نص محاضرة أو عنوان أو اسم طالب يوصل للريبو.
+function safeExtras(extra) {
+  if (!Array.isArray(extra)) return [];
+  return extra.map(function (x) { return String(x || '').trim(); })
+    .filter(function (x) { return /^-\s*(size|parts|bytes|chars)\s*:/i.test(x); })
+    .map(function (x) { return x.slice(0, 80); })
+    .slice(0, 4);
+}
+
 async function notifyQueueIssue(env, meta) {
   const tok = env.GH_ISSUES_TOKEN;
   if (!tok) return false;
@@ -85,7 +94,7 @@ async function notifyQueueIssue(env, meta) {
           '- at (UTC): ' + new Date(meta.ts).toISOString(),
           '- reason: ' + (meta.reason || '-'),
           '- age at filing: 0h',
-        ].concat(Array.isArray(meta.extra) ? meta.extra : []).join('\n'),
+        ].concat(safeExtras(meta.extra)).join('\n'),
       }),
       signal: ctl.signal,
     });
@@ -908,6 +917,8 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
       if (url.pathname === '/queue') {
         const id = String(url.searchParams.get('id') || '').trim().slice(0, 60);
         if (!id) {
+          const lk = String(url.searchParams.get('k') || '');
+          if (!env.QUEUE_KEY || lk !== env.QUEUE_KEY) return json({ error: 'القايمة دي محمية.' }, 403);
           // مراجعة الطابور من برّه: كل الطلبات المستنية، والأقدم من ٢٤ ساعة عليها علامة stale.
           let keys = [];
           try { const listed = await env.COUNTER.list({ prefix: 'rqidx:', limit: 200 }); keys = listed.keys || []; } catch (e) { keys = []; }
@@ -1007,11 +1018,10 @@ const TITLE_PROMPT = `انت بتسمّي محاضرة طالب مصري بعن�
             text: parts[k], lang, voice, lecture, title, kind,
             part: k + 1, of: parts.length, jobId, chars: parts[k].length,
           }, 'gemini_quota', b.device || 'tts', null, true);
-          if (pid) { partIds.push(pid); lines.push('- part ' + (k + 1) + '/' + parts.length + ': ' + pid + ' · ' + parts[k].length + ' chars'); }
+          if (pid) { partIds.push(pid); }
         }
         if (!partIds.length) return json({ error: 'الطابور مش متاح دلوقتي.' }, 503);
-        lines.push('- النص الكامل لكل جزء محفوظ في مدخله في KV (مش بينزل هنا عشان الريبو عام).');
-        await notifyQueueIssue(env, { id: jobId, kind: 'tts', ts: Date.now(), reason: 'gemini_quota', extra: lines });
+        await notifyQueueIssue(env, { id: jobId, kind: 'tts', ts: Date.now(), reason: 'gemini_quota', extra: ['- size: ' + raw.length + ' chars', '- parts: ' + partIds.length] });
         if (env.COUNTER) {
           try { await env.COUNTER.put(dedupe, JSON.stringify({ jobId, partIds }), { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ }
           try { await env.COUNTER.put('rqgh:' + jobId, jobId, { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ }
