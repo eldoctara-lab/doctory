@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.4';
+const APP_VERSION = '0.41.5';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1856,7 +1856,7 @@ function viewLecture(lec) {
             <div class="paper-sec"><div class="paper-sec-h">الملخص</div>${paperBlocksHtml(summaryBlocks(d))}</div>
         </div>
             <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-                <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
+                <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>${voiceLocalOnly ? '<span class="pill amber" style="margin-inline-start:6px">صوت الجهاز — مؤقت</span>' : ''}
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
                 <button class="btn small" data-action="pdf" data-id="${lec.id}">نزّل PDF</button>
             </div>
@@ -2081,7 +2081,8 @@ function viewLecture(lec) {
         } else if (v.err) {
             body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><div class="col" style="gap:8px">
                 <span class="small" style="color:var(--red)">${esc(v.err)}</span>
-                <button class="btn" data-action="video" data-id="${lec.id}">جرّب تاني</button></div></div>`;
+                ${v.local ? `<button class="btn" data-action="speak-local" data-id="${lec.id}">اسمع الشرح بصوت الجهاز (مؤقت)</button>` : ''}
+                <button class="btn small ghost" data-action="video" data-id="${lec.id}">جرّب تاني</button></div></div>`;
         } else if (v.url) {
             body = `<div class="card sand">
                 <video src="${v.url}" controls playsinline style="width:100%;border-radius:12px;background:#000"></video>
@@ -3005,9 +3006,11 @@ function stopSpeech() {
     try { if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; } } catch (e) { /* ignore */ }
 }
 
+let voiceLocalOnly = false; // لما صوت دكتوري (Puck) يقع: بنقرا بصوت الجهاز ونعلّم إنه وضع مؤقت
 const TTS_QUEUED_MSG = 'الصوت في الطابور — هيتعمل بصوت دكتوري وهتلاقيه جاهز بعد شوية. مش محتاج تعيد حاجة، واللي اتعمل محفوظ.';
 async function ttsFetch(url) {
     const r = await fetch(url);
+    if (r.status === 202) { voiceLocalOnly = true; } else if (!r.ok) { voiceLocalOnly = true; }
     if (r.status === 202) {
         let d = null;
         try { d = await r.json(); } catch (e) { d = null; }
@@ -3270,6 +3273,16 @@ function explainSlides(lec) {
     return [];
 }
 
+function speakLectureLocally(lec) {
+    const d = (lec && lec.data) || {};
+    const pts = (d.key_points || []).map(function (p) { return String((p && (p.text || p.title)) || p || '').trim(); }).filter(Boolean);
+    const text = [d.title, d.summary].concat(pts).filter(Boolean).join('. ');
+    if (!text) { toast('مفيش شرح يتقرا.'); return; }
+    voiceLocalOnly = true;
+    toast('بنقرا الشرح بصوت الجهاز — وضع مؤقت');
+    speakText(text, function () { toast('خلص الشرح'); });
+}
+
 async function makeExplainVideo(lec) {
     const slides = explainSlides(lec);
     if (!slides.length) { toast('مفيش سلايدات أو نقاط أعمل منها فيديو.'); return; }
@@ -3378,7 +3391,9 @@ async function makeExplainVideo(lec) {
         state.video = { busy: false, pct: 100, stage: '', url: URL.createObjectURL(blob), err: '', orient: wantOrient, bytes: blob.size };
         render();
     } catch (e) {
-        state.video = { busy: false, pct: 0, stage: '', url: '', err: (e && e.message) || 'مش قادر أعمل الفيديو.', orient: wantOrient };
+        const voiceFail = !!(e && (e.queued || /الصوت/.test(String(e.message || ''))));
+        if (voiceFail) voiceLocalOnly = true;
+        state.video = { busy: false, pct: 0, stage: '', url: '', err: voiceFail ? 'صوت دكتوري مش متاح دلوقتي (حصة الصوت اليومية خلصت). الشرح اتحفظ في الطابور، وتقدر تسمعه حالًا بصوت الجهاز — وضع مؤقت.' : ((e && e.message) || 'مش قادر أعمل الفيديو.'), orient: wantOrient, local: voiceFail };
         render();
     }
 }
@@ -3649,7 +3664,9 @@ async function makeLectureVideo(lec) {
         state.video = { busy: false, pct: 100, stage: '', url: URL.createObjectURL(blob), err: '', orient: wantOrient };
         render();
     } catch (e) {
-        state.video = { busy: false, pct: 0, stage: '', url: '', err: (e && e.message) || 'مش قادر أعمل الفيديو.', orient: wantOrient };
+        const voiceFail = !!(e && (e.queued || /الصوت/.test(String(e.message || ''))));
+        if (voiceFail) voiceLocalOnly = true;
+        state.video = { busy: false, pct: 0, stage: '', url: '', err: voiceFail ? 'صوت دكتوري مش متاح دلوقتي (حصة الصوت اليومية خلصت). الشرح اتحفظ في الطابور، وتقدر تسمعه حالًا بصوت الجهاز — وضع مؤقت.' : ((e && e.message) || 'مش قادر أعمل الفيديو.'), orient: wantOrient, local: voiceFail };
         render();
     }
 }
@@ -3661,12 +3678,42 @@ function renderVideoCard() {
     if (t && state.video) t.textContent = state.video.stage || '';
 }
 
-function speakSummary(lec) {
+function playAudioBuffer(buf) {
+    return new Promise(function (resolve) {
+        let ac = null;
+        try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { resolve(); return; }
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        src.connect(ac.destination);
+        let done = false;
+        const fin = function () { if (!done) { done = true; resolve(); } };
+        src.onended = function () { try { ac.close(); } catch (e) { /* ignore */ } fin(); };
+        ttsAudio = { pause: function () { try { src.stop(); } catch (e) { /* ignore */ } try { ac.close(); } catch (e2) { /* ignore */ } fin(); } };
+        src.start();
+    });
+}
+
+async function speakSummary(lec) {
     const d = (lec && lec.data) || {};
     const text = [d.title, d.summary].filter(Boolean).join('. ');
     if (!text) { toast('مفيش ملخص يتسمع.'); return; }
-    toast('بيقرأ الملخص…');
-    speakText(text, () => toast('خلص الملخص'));
+    stopSpeech();
+    ttsStop = false;
+    toast('بيقرأ الملخص بصوت دكتوري…');
+    try {
+        // الصوت الأساسي: Puck من /tts2
+        const buf = await fetchTtsBuffer(text);
+        if (ttsStop) return;
+        voiceLocalOnly = false;
+        await playAudioBuffer(buf);
+        if (!ttsStop) toast('خلص الملخص');
+    } catch (e) {
+        // الحصة خلصت أو الصوت وقع: بنقرا محليًا بصوت الجهاز ونعلّم إنه وضع مؤقت
+        if (ttsStop) return;
+        voiceLocalOnly = true;
+        toast('صوت دكتوري مش متاح دلوقتي — بنقرا بصوت الجهاز (مؤقت)');
+        speakText(text, function () { toast('خلص الملخص'); });
+    }
 }
 
 function offlineStrip() {
@@ -3985,6 +4032,9 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'video') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (lec) makeExplainVideo(lec);
+    } else if (a === 'speak-local') {
+        const lcs = state.lectures.find((l) => l.id === btn.dataset.id) || state.lectures.find((l) => l.id === state.route.id);
+        speakLectureLocally(lcs);
     } else if (a === 'speak') {
         const lec = state.lectures.find((l) => l.id === state.route.id);
         speakSummary(lec);
