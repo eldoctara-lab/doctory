@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.5';
+const APP_VERSION = '0.41.6';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -3279,6 +3279,7 @@ function speakLectureLocally(lec) {
     const text = [d.title, d.summary].concat(pts).filter(Boolean).join('. ');
     if (!text) { toast('مفيش شرح يتقرا.'); return; }
     voiceLocalOnly = true;
+    try { render(); } catch (e) { /* ignore */ }
     toast('بنقرا الشرح بصوت الجهاز — وضع مؤقت');
     speakText(text, function () { toast('خلص الشرح'); });
 }
@@ -3711,6 +3712,7 @@ async function speakSummary(lec) {
         // الحصة خلصت أو الصوت وقع: بنقرا محليًا بصوت الجهاز ونعلّم إنه وضع مؤقت
         if (ttsStop) return;
         voiceLocalOnly = true;
+        try { render(); } catch (e2) { /* ignore */ }
         toast('صوت دكتوري مش متاح دلوقتي — بنقرا بصوت الجهاز (مؤقت)');
         speakText(text, function () { toast('خلص الملخص'); });
     }
