@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.22';
+const APP_VERSION = '0.41.23';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -119,7 +119,7 @@ const state = {
     video: { busy: false, pct: 0, stage: '', url: '', err: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', dashPeriod: 'week', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null } },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', dashPeriod: 'week', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null }, needYear: false, yearAfter: null },
 };
 
 function loadSettings() {
@@ -1004,6 +1004,7 @@ async function startRecording() {
                 createdAt: Date.now(),
                 title: 'محاضرة ' + todayLabel(Date.now()),
                 subject: state.settings.faculty ? state.settings.faculty : '',
+                year: normYear(state.settings.year),
                 durationSec: secs,
                 status: 'new',
                 bytes: blob.size,
@@ -1166,12 +1167,14 @@ function loadPdfJs() {
 
 async function processPdf(file) {
     if (!file) return;
+    if (needYear()) { askYear('pdf', file); return; }
     const id = uid();
     const lecture = {
         id,
         createdAt: Date.now(),
         title: file.name.replace(/\.[^.]+$/, '') || 'ملف',
         subject: state.settings.faculty || '',
+        year: normYear(state.settings.year),
         durationSec: 0,
         status: 'processing',
         bytes: file.size,
@@ -1223,6 +1226,7 @@ async function processPdf(file) {
 
 async function processFile(file) {
     if (!file) return;
+    if (needYear()) { askYear('file', file); return; }
     const id = uid();
     await idbPut(id, file).catch(() => {});
     const lecture = {
@@ -1230,6 +1234,7 @@ async function processFile(file) {
         createdAt: Date.now(),
         title: file.name.replace(/\.[^.]+$/, '') || 'محاضرة من ملف',
         subject: state.settings.faculty || '',
+        year: normYear(state.settings.year),
         durationSec: 0,
         status: 'new',
         bytes: file.size,
@@ -1352,6 +1357,12 @@ function viewHome() {
                 </span>
                 <span class="dh-chev">›</span>
             </button>
+
+            ${needYear() ? `<button class="dh-year" data-action="ask-year">
+                <span class="dh-year-t">اختار فرقتك</span>
+                <span class="dh-year-s">عشان محاضراتك تروح لمكتبة كليتك الصح — مرة واحدة بس</span>
+                <span class="dh-chev">›</span>
+            </button>` : ''}
 
             <div class="dh-hero">
                 <div class="dh-ring">
@@ -2446,6 +2457,7 @@ function viewLibrary() {
         (groups[key] = groups[key] || []).push(l);
     });
     const keys = Object.keys(groups);
+    const noYear = ready.filter((l) => !normYear(l.year)).length;
     const blocks = keys.map((k) => `
         <div class="row" style="margin:16px 2px 8px;justify-content:space-between;align-items:center">
             <span class="row" style="gap:6px"><span class="bold" style="font-size:13.5px">${rich(k)}</span><span class="small muted">${groups[k].length} محاضرة</span></span>
@@ -2455,7 +2467,7 @@ function viewLibrary() {
             <button class="card lecture-item" data-action="open" data-id="${l.id}" style="margin-bottom:8px;width:100%">
                 <span class="col">
                     <span class="name">${rich(lecTitle(l))}</span>
-                    <span class="small muted">${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)} · ${lecCounts(l).pts} نقطة</span>
+                    <span class="small muted">${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)} · ${lecCounts(l).pts} نقطة${normYear(l.year) ? '' : ' · من غير فرقة'}</span>
                 </span>
                 ${statusPill(l)}
             </button>`).join('')}
@@ -2471,7 +2483,7 @@ function viewLibrary() {
             </span>
             <span class="btn small ghost">افتح</span>
         </button>
-        ${ready.length ? blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
+        ${ready.length ? (noYear ? `<p class="hint" style="margin:2px 2px 10px">${noYear} محاضرة اتسجلت من غير فرقة — بتظهر عادي تحت موادها. اختار فرقتك من حسابي عشان الجديدة تروح للمكتبة الصح.</p>` : '') + blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
     </div>
     ${bottomNav('library')}`;
 }
@@ -3919,6 +3931,26 @@ function offlineStrip() {
     return `<div style="background:#1F2A28;color:#fff;font-size:11.5px;text-align:center;padding:5px 8px">أوفلاين — محاضراتك المحفوظة شغالة عادي</div>`;
 }
 
+function needYear() {
+    return !normYear(state.settings.year);
+}
+
+// بنوقف التسجيل/الرفع لحظة واحدة ونطلب الفرقة الأول (مرة واحدة بس)
+function askYear(kind, file) {
+    state.ui.needYear = true;
+    state.ui.yearAfter = kind ? { kind: kind, file: file || null } : null;
+    render();
+}
+
+function resumeAfterYear() {
+    const a = state.ui.yearAfter;
+    state.ui.yearAfter = null;
+    if (!a) return;
+    if (a.kind === 'record') { startRecording(); return; }
+    if (a.kind === 'file' && a.file) { processFile(a.file); return; }
+    if (a.kind === 'pdf' && a.file) { processPdf(a.file); return; }
+}
+
 function render() {
     try { document.body.classList.toggle('warm', !!state.settings.warm); } catch (e) { /* ignore */ }
     try { document.body.classList.toggle('dark-home', state.route && state.route.name === 'home'); } catch (e) { /* ignore */ }
@@ -3965,6 +3997,18 @@ function render() {
             </div>
         </div>`;
     }
+    if (state.ui.needYear) {
+        html += `<div style="position:fixed;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;z-index:62" data-action="year-skip">
+            <div style="background:var(--paper);width:100%;border-radius:20px 20px 0 0;padding:18px 16px 26px" data-stop="1">
+                <div class="bold" style="font-size:16px;margin-bottom:6px">فرقتك كام؟</div>
+                <div class="small muted" style="line-height:1.9;margin-bottom:12px">بتتحدد مرة واحدة، وبتخلي محاضراتك تروح لمكتبة كليتك الصح. تقدر تغيّرها من حسابي في أي وقت.</div>
+                <div class="row" style="gap:8px;flex-wrap:wrap">
+                    ${YEARS.map((y) => `<button class="btn small ghost" data-action="pick-year" data-year="${y}" style="flex:1 1 30%">${y}</button>`).join('')}
+                </div>
+                <button class="btn ghost" data-action="year-skip" style="margin-top:12px;width:100%">بعدين</button>
+            </div>
+        </div>`;
+    }
     html += uploadDock();
     $app.innerHTML = html;
     try {
@@ -3998,6 +4042,7 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'watch-ad') {
         await watchAdForBonus();
     } else if (a === 'record') {
+        if (needYear()) { askYear('record'); return; }
         await startRecording();
     } else if (a === 'stop') {
         if (state.rec) state.rec.rec.stop();
@@ -4181,7 +4226,21 @@ document.addEventListener('click', async (e) => {
         const si = document.getElementById('searchinput');
         if (si) { si.focus(); try { si.setSelectionRange(si.value.length, si.value.length); } catch (e) { /* ignore */ } }
     } else if (a === 'record-idle') {
+        if (needYear()) { askYear('record'); return; }
         await startRecording();
+    } else if (a === 'ask-year') {
+        askYear(null);
+    } else if (a === 'pick-year') {
+        state.settings.year = normYear(btn.dataset.year);
+        saveSettings();
+        state.ui.needYear = false;
+        render();
+        resumeAfterYear();
+    } else if (a === 'year-skip') {
+        if (e.target.closest('[data-stop]') && e.target !== btn) return;
+        state.ui.needYear = false;
+        state.ui.yearAfter = null;
+        render();
     } else if (a === 'term-close') {
         if (e.target.closest('[data-stop]') && e.target !== btn) return;
         state.ui.term = null;
