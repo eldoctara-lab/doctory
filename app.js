@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.37.1';
+const APP_VERSION = '0.37.2';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1185,11 +1185,14 @@ const MM_COLORS = ['#0E7C6B', '#C9762A', '#3B6EA5', '#7A5AA6', '#A8453B', '#2F8F
 // خريطة ذهنية: مركز + فروع على محيط بيضاوي، وصلات منحنية، مفيش تراكب، والخط بيكبر مع القرب من المركز.
 function buildMindMap(lec, pts) {
     const items = pts.map((p, i) => {
-        const term = String((p && p.term) || ('نقطة ' + (i + 1))).replace(/\s+/g, ' ').trim();
+        let term = String((p && p.term) || ('نقطة ' + (i + 1))).replace(/\s+/g, ' ').trim();
+        // العقدة بتشيل المصطلح الإنجليزي بس — العربي والأقواس بيبانوا لما تدوس على الفرع
+        const noParen = term.replace(/\s*[\(（][^\)）]*[\)）]\s*/g, ' ').trim();
+        if (/[A-Za-z]/.test(noParen)) term = noParen;
         const words = term.split(' ').filter(Boolean);
-        const short = words.length > 4 ? words.slice(0, 4).join(' ') : term;
-        const fs = 17;
-        const lines = wrapText(short, 15, 3);
+        const short = words.length > 3 ? words.slice(0, 3).join(' ') : term;
+        const fs = 16;
+        const lines = wrapText(short, 13, 3);
         const widest = Math.max.apply(null, lines.map((l) => l.length).concat([4]));
         const w = Math.min(150, Math.max(92, Math.round(widest * fs * 0.56 + 24)));
         const h = Math.round(18 + lines.length * fs * 1.32);
@@ -1766,8 +1769,9 @@ function viewLecture(lec) {
         } else {
             const mm = buildMindMap(lec, pts);
             const sc = state.ui.mapScale || 1;
+            const fit = sc <= 1;
             body = `<div class="mindmap-wrap">
-                <svg id="mindmap" viewBox="0 0 ${mm.W} ${mm.H}" width="${Math.round(mm.W * sc)}" height="${Math.round(mm.H * sc)}" style="display:block;margin:0 auto;max-width:none">
+                <svg id="mindmap" viewBox="0 0 ${mm.W} ${mm.H}" ${fit ? 'width="100%"' : `width="${Math.round(mm.W * sc)}"`} height="${fit ? 'auto' : Math.round(mm.H * sc)}" preserveAspectRatio="xMidYMid meet" style="display:block;margin:0 auto;max-width:100%">
                     ${mm.svg}
                 </svg>
             </div>
