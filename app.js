@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.36.0';
+const APP_VERSION = '0.36.1';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2693,7 +2693,7 @@ async function queueTtsJob(opts) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                text: String(opts.text || '').slice(0, 20000),
+                text: String(opts.text || '').slice(0, 60000),
                 lang: opts.lang || 'ar',
                 voice: TTS_VOICE,
                 lecture: (state.route && state.route.id) || '',

@@ -101,6 +101,29 @@ async function notifyQueueIssue(env, meta) {
   } catch (e) { return false; }
 }
 
+// تقسيم نص الصوت لأجزاء <= 4000 حرف، والقطع عند آخر نهاية جملة قبل الحد (مش في نص جملة).
+function splitTtsParts(text, max) {
+  const t = String(text || '').replace(/\r/g, '').trim();
+  const out = [];
+  let rest = t;
+  const ends = ['.', '!', '?', '؟', '؛', ';', '\n'];
+  while (rest.length > max) {
+    let cut = -1;
+    for (let i = max; i > Math.floor(max * 0.4); i--) {
+      if (ends.indexOf(rest[i - 1]) > -1) { cut = i; break; }
+    }
+    if (cut < 0) {
+      const sp = rest.lastIndexOf(' ', max);
+      cut = sp > Math.floor(max * 0.4) ? sp : max;
+    }
+    const piece = rest.slice(0, cut).trim();
+    if (piece) out.push(piece);
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
 // صوت Gemini اتخنق (كوتا/مفتاح): الطلب بيتسجل في الطابور مرة واحدة لكل نص، وبيتفتح issue فورًا.
 async function enqueueTtsOnce(env, text, voice, lang, reason) {
   const dedupe = 'qt:' + shortHash(String(text) + '|' + voice + '|' + lang);
@@ -113,17 +136,20 @@ async function enqueueTtsOnce(env, text, voice, lang, reason) {
   return id;
 }
 
-async function enqueueReq(env, kind, payload, reason, device, extra) {
+async function enqueueReq(env, kind, payload, reason, device, extra, silent) {
   if (!env.COUNTER) return '';
   const id = 'rq-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const ts = Date.now();
   const meta = { id, kind: String(kind || '').slice(0, 20), ts, device: String(device || 'anon').slice(0, 40), reason: String(reason || '').slice(0, 120) };
   if (Array.isArray(extra) && extra.length) meta.extra = extra.slice(0, 8).map((x) => String(x).slice(0, 300));
+  if (payload && typeof payload === 'object' && (payload.lecture || payload.title || payload.chars)) {
+    meta.summary = [payload.lecture ? 'lec:' + String(payload.lecture).slice(0, 40) : '', payload.title ? String(payload.title).slice(0, 60) : '', payload.chars ? payload.chars + ' chars' : '', payload.estSec ? '~' + payload.estSec + 's' : ''].filter(Boolean).join(' · ').slice(0, 160);
+  }
   try {
     await env.COUNTER.put('rq:' + id, JSON.stringify({ ...meta, payload: payload || null }), { expirationTtl: QUEUE_TTL });
     await env.COUNTER.put('rqidx:' + ts + ':' + id, JSON.stringify(meta), { expirationTtl: QUEUE_TTL });
   } catch (e) { return ''; }
-  await notifyQueueIssue(env, meta);
+  if (!silent) await notifyQueueIssue(env, meta);
   return id;
 }
 
@@ -793,7 +819,7 @@ export default {
             if (!it || !it.id) continue;
             const ts = Number(it.ts || 0) || Number(String(k.name).split(':')[1] || 0);
             const ageH = Math.round(((now - ts) / 3600000) * 10) / 10;
-            items.push({ id: it.id, kind: it.kind || '', ts, ageHours: ageH, stale: ageH >= QUEUE_STALE_H, reason: it.reason || '' });
+            items.push({ id: it.id, kind: it.kind || '', ts, ageHours: ageH, stale: ageH >= QUEUE_STALE_H, reason: it.reason || '', summary: it.summary || '' });
           }
           items.sort((a, b) => (a.ts || 0) - (b.ts || 0));
           return json({ count: items.length, overdue: items.filter((x) => x.stale).length, items });
@@ -886,31 +912,52 @@ export default {
         return new Response(out.buffer, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=604800' } });
       }
       if (url.pathname === '/tts-job' && req.method === 'POST') {
-        // طلب صوت كامل (سكريبت فيديو أو قراءة ملخص) لما كوتا Gemini تخلص: بيتسجل في الطابور بنصه الكامل.
+        // طلب صوت كامل (سكريبت فيديو أو قراءة ملخص) لما كوتا Gemini تخلص:
+        // بيتقسم لأجزاء 4000 حرف بحد أقصى، والقطع عند آخر نهاية جملة، وكل جزء مدخل مستقل.
         const b = await req.json().catch(() => null);
         if (!b) return json({ error: 'مفيش بيانات.' }, 400);
-        const text = String(b.text || '').trim().slice(0, 20000);
-        if (text.length < 20) return json({ error: 'النص قصير.' }, 400);
+        const raw = String(b.text || '').trim().slice(0, 60000);
+        if (raw.length < 20) return json({ error: 'النص قصير.' }, 400);
         const lang = String(b.lang || 'ar').slice(0, 12);
         const voice = String(b.voice || 'Puck').slice(0, 24);
         const lecture = String(b.lecture || '').slice(0, 60);
         const title = String(b.title || '').slice(0, 120);
         const kind = String(b.kind || 'video').slice(0, 12);
-        const estSec = Math.round(text.length / 13);
-        const dedupe = 'qtts2:' + shortHash(lecture + '|' + kind + '|' + text);
+        const parts = splitTtsParts(raw, 4000);
+        const estSec = Math.round(raw.length / 13);
+        const dedupe = 'qtts3:' + shortHash(lecture + '|' + kind + '|' + raw);
         let seen = null;
         try { seen = await env.COUNTER.get(dedupe); } catch (e) { seen = null; }
-        if (seen) return queuedReply(seen, { chars: text.length, estSec });
-        const id = await enqueueReq(env, 'tts', { text, lang, voice, lecture, title, kind, chars: text.length, estSec }, 'gemini_quota', b.device || 'tts', [
+        if (seen) {
+          let prev = null;
+          try { prev = JSON.parse(seen); } catch (e) { prev = null; }
+          return queuedReply((prev && prev.jobId) || '', { chars: raw.length, estSec, parts: (prev && prev.partIds ? prev.partIds.length : parts.length), partIds: (prev && prev.partIds) || [] });
+        }
+        const jobId = 'job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        const partIds = [];
+        const lines = [
           '- lecture: ' + (lecture || '-'),
           '- lecture title: ' + (title || '-'),
           '- output: ' + kind,
           '- lang: ' + lang + ' · voice: ' + voice,
-          '- chars: ' + text.length + ' · est duration: ~' + estSec + 's',
-          '- النص الكامل محفوظ في مدخل الطابور نفسه (KV) ومش بينزل هنا عشان الريبو عام.',
-        ]);
-        if (id && env.COUNTER) { try { await env.COUNTER.put(dedupe, id, { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ } }
-        return queuedReply(id, { chars: text.length, estSec });
+          '- chars: ' + raw.length + ' · est duration: ~' + estSec + 's',
+          '- parts: ' + parts.length + ' (كل جزء <= 4000 حرف، مقطوع عند نهاية جملة)',
+        ];
+        for (let k = 0; k < parts.length; k++) {
+          const pid = await enqueueReq(env, 'tts', {
+            text: parts[k], lang, voice, lecture, title, kind,
+            part: k + 1, of: parts.length, jobId, chars: parts[k].length,
+          }, 'gemini_quota', b.device || 'tts', null, true);
+          if (pid) { partIds.push(pid); lines.push('- part ' + (k + 1) + '/' + parts.length + ': ' + pid + ' · ' + parts[k].length + ' chars'); }
+        }
+        if (!partIds.length) return json({ error: 'الطابور مش متاح دلوقتي.' }, 503);
+        lines.push('- النص الكامل لكل جزء محفوظ في مدخله في KV (مش بينزل هنا عشان الريبو عام).');
+        await notifyQueueIssue(env, { id: jobId, kind: 'tts', ts: Date.now(), reason: 'gemini_quota', extra: lines });
+        if (env.COUNTER) {
+          try { await env.COUNTER.put(dedupe, JSON.stringify({ jobId, partIds }), { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ }
+          try { await env.COUNTER.put('rqgh:' + jobId, jobId, { expirationTtl: QUEUE_TTL }); } catch (e) { /* ignore */ }
+        }
+        return queuedReply(jobId, { chars: raw.length, estSec, parts: partIds.length, partIds });
       }
       if (url.pathname === '/tts2') {
         // صوت Gemini: عربي طبيعي. محتاج GEMINI_API_KEY في أسرار الـworker.
