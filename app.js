@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.7';
+const APP_VERSION = '0.41.8';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1859,6 +1859,7 @@ function viewLecture(lec) {
                 <button class="btn small ghost" data-action="speak">🎧 اسمع الملخص</button>
                 <button class="btn small ghost" data-action="speak-stop">اقفل الصوت</button>
                 <button class="btn small" data-action="pdf" data-id="${lec.id}">نزّل PDF</button>
+                <button class="btn small ghost" data-action="lulu-open">💬 اسأل لولو</button>
             </div>
             ${voiceLocalOnly ? '<div class="voice-temp">● صوت الجهاز — مؤقت · حصة صوت دكتوري خلصت</div>' : ''}
             <p class="hint" style="margin:6px 2px 0">${esc(ttsEngineLabel())}</p>
@@ -3727,6 +3728,7 @@ function offlineStrip() {
 function render() {
     try { document.body.classList.toggle('warm', !!state.settings.warm); } catch (e) { /* ignore */ }
     try { document.body.classList.toggle('dark-home', state.route && state.route.name === 'home'); } catch (e) { /* ignore */ }
+    try { document.body.classList.toggle('lulu-inline', state.route && state.route.name === 'lecture'); } catch (e) { /* ignore */ }
     const r = state.route;
     maybeAutoCollege(r);
     let html = '';
@@ -4035,6 +4037,10 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'video') {
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (lec) makeExplainVideo(lec);
+    } else if (a === 'lulu-open') {
+        lulu.open = true;
+        luluSave();
+        luluRender();
     } else if (a === 'speak-local') {
         const lcs = state.lectures.find((l) => l.id === btn.dataset.id) || state.lectures.find((l) => l.id === state.route.id);
         speakLectureLocally(lcs);
