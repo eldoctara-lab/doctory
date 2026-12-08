@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.14';
+const APP_VERSION = '0.41.15';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -214,6 +214,26 @@ function srsOverview() {
     });
     due.sort((a, b) => String(a.e.due).localeCompare(String(b.e.due)));
     return { all, due, fresh };
+}
+
+/* ---------------- تنبيه المحاضرة المنسية ---------------- */
+
+const STALE_DAYS = 7;
+
+function touchLecture(id) {
+    const l = state.lectures.find((x) => x.id === id);
+    if (!l) return;
+    l.lastOpen = Date.now();
+    saveLectures();
+}
+
+function staleLectures(days) {
+    const d = days || STALE_DAYS;
+    const now = Date.now();
+    return state.lectures.filter((l) => l.status === 'ready')
+        .map((l) => ({ lec: l, last: Number(l.lastOpen || l.createdAt || 0) }))
+        .filter((x) => x.last && now - x.last >= d * 86400000)
+        .sort((a, b) => a.last - b.last);
 }
 
 function planTasks() {
@@ -1280,6 +1300,23 @@ function viewHome() {
     else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
     const srsOv = srsOverview();
     const srsChip = srsOv.due.length ? `<button class="dh-chip" data-action="nav" data-to="plan">مراجعة النهارده · ${srsOv.due.length}</button>` : '';
+    const stale = staleLectures(STALE_DAYS);
+    const staleRows = stale.slice(0, 3).map((x) => `
+        <button class="card row" data-action="open" data-id="${x.lec.id}" style="width:100%;text-align:right;margin-bottom:8px">
+            <span class="col" style="gap:2px">
+                <span style="font-size:13.5px;line-height:1.8">${rich(lecTitle(x.lec))}</span>
+                <span class="small muted">ماتفتحتش من ${Math.floor((Date.now() - x.last) / 86400000)} يوم</span>
+            </span>
+            <span class="btn small ghost">افتح</span>
+        </button>`).join('');
+    const staleCard = stale.length ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:4px">
+        <div class="col" style="gap:8px">
+            <span class="bold" style="font-size:13.5px">عندك ${stale.length} محاضرة لسه ماتفتحتش من ${STALE_DAYS} أيام</span>
+            <span class="small muted">أقدمهم:</span>
+            ${staleRows}
+            <button class="btn small ghost" data-action="nav" data-to="library">افتح المكتبة كلها</button>
+        </div>
+    </div>` : '';
 
     const quotaLine = state.quota
         ? 'استخدامك النهارده: ' + state.quota.used + ' من ' + state.quota.limit + ' محاضرات'
@@ -1334,6 +1371,8 @@ function viewHome() {
                 <button class="dh-chip" data-action="nav" data-to="calc">حاسبة الفاينل</button>
                 <button class="dh-chip" data-action="nav" data-to="exam">امتحان قديم</button>
             </div>
+
+            ${staleCard}
 
             <div class="dh-cap"><span>آخر المحاضرات</span><button class="dh-more" data-action="nav" data-to="library">المكتبة</button></div>
             ${rows || '<div class="dh-empty">لسه مفيش محاضرات في الفترة دي. اضغط «سجّل محاضرة» وابدأ.</div>'}
@@ -3911,6 +3950,7 @@ document.addEventListener('click', async (e) => {
         if (state.rec) state.rec.rec.stop();
     } else if (a === 'open') {
         const id = btn.dataset.id;
+        touchLecture(id);
         state.route = { name: 'lecture', id, tab: 'summary' };
         state.ui.cardIndex = 0; state.ui.flipped = false; state.ui.answers = {};
         state.ui.quiz = { on: false, i: 0, score: 0, picked: null, done: false };
@@ -4101,6 +4141,7 @@ document.addEventListener('click', async (e) => {
         pushRecentSearch(state.ui.search);
         const id = btn.dataset.id;
         const tab = btn.dataset.tab || 'summary';
+        touchLecture(id);
         state.route = { name: 'lecture', id, tab };
         state.ui.cardIndex = btn.dataset.i ? Number(btn.dataset.i) || 0 : 0;
         state.ui.flipped = false; state.ui.answers = {};
