@@ -318,3 +318,7 @@ body.warm .btn.ghost { background: #FFFBF3; }
 body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 .slide-chip { font-size: 11px; padding: 2px 9px; margin: 0 3px; }
 .slide-page { scroll-margin-top: 76px; }
+
+/* شارة «جديد»: بتفضل ظاهرة أسبوع من تاريخ الإضافة (NEW_FEATURES في app.js) */
+.badge-new{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:999px;background:#0E7C6B;color:#fff;font-size:10px;font-weight:700;line-height:1.7;vertical-align:middle;letter-spacing:0;white-space:nowrap}
+.warm .badge-new{background:#8A5A2B}

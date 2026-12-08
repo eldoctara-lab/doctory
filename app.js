@@ -9,7 +9,25 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.32.0';
+const APP_VERSION = '0.33.0';
+
+// لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
+const NEW_FEATURES = {
+    slides: '2026-12-08',
+    ask: '2026-12-08',
+    comfort: '2026-12-08',
+    chat: '2026-12-08',
+};
+const NEW_FOR_DAYS = 7;
+function isNew(key) {
+    const d = NEW_FEATURES[key];
+    if (!d) return false;
+    const t = new Date(d + 'T00:00:00').getTime();
+    if (!t) return false;
+    const age = Date.now() - t;
+    return age >= 0 && age < NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
+}
+const newBadge = (key) => (isNew(key) ? '<span class="badge-new">جديد</span>' : '');
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
@@ -1918,7 +1936,7 @@ function viewLecture(lec) {
             <span class="small muted">${rich(lec.subject || 'محاضرة')} · ${lec.durationSec ? fmtClock(lec.durationSec) : todayLabel(lec.createdAt)}${lec.bytes ? ' · ' + fmtBytes(lec.bytes) : ''}</span>
         </div>
         <div class="tabs">
-            ${tabs.map(([k, label]) => `<button class="tab ${tab === k ? 'active' : ''}" data-action="tab" data-tab="${k}">${label}</button>`).join('')}
+            ${tabs.map(([k, label]) => `<button class="tab ${tab === k ? 'active' : ''}" data-action="tab" data-tab="${k}">${label}${newBadge(k)}</button>`).join('')}
         </div>
         ${body}
     </div>`;
@@ -2481,7 +2499,7 @@ function viewSettings() {
         <div class="card">
             <div class="row">
                 <div class="col">
-                    <span class="bold" style="font-size:13px">وضع مريح للعين</span>
+                    <span class="bold" style="font-size:13px">وضع مريح للعين${newBadge('comfort')}</span>
                     <span class="small muted">خلفية دافية وخط أكبر شوية، مناسب للمذاكرة بالليل</span>
                 </div>
                 <input type="checkbox" id="warmmode" ${s.warm ? 'checked' : ''} style="width:22px;height:22px;accent-color:#0E7C6B" />
