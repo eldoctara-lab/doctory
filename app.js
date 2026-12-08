@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.38.7';
+const APP_VERSION = '0.38.8';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -2035,13 +2035,25 @@ function viewLecture(lec) {
         const find = (state.ui.trFind || '').trim();
         const rx = find ? new RegExp(esc(find).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
         const hits = rx ? (trText.match(rx) || []).length : 0;
-        const shown = rx ? rich(trText).replace(rx, (m) => '<mark>' + m + '</mark>') : rich(trText);
+        const hl = (s) => { const base = rich(s); return rx ? base.replace(rx, (m) => '<mark>' + m + '</mark>') : base; };
+        const chunks = [];
+        let cur = null;
+        trText.split(/(Slide\s+\d+\s+of\s+\d+)/i).forEach((seg) => {
+            const head = /^Slide\s+\d+\s+of\s+\d+$/i.test(String(seg).trim());
+            if (head) { cur = { head: String(seg).trim(), body: '' }; chunks.push(cur); return; }
+            if (!String(seg).trim()) return;
+            if (!cur) { cur = { head: '', body: '' }; chunks.push(cur); }
+            cur.body += seg;
+        });
+        const shown = chunks.length > 1
+            ? chunks.map((c) => `<div class="tr-block">${c.head ? `<div class="tr-head">${esc(c.head)}</div>` : ''}<div class="transcript">${hl(c.body.trim())}</div></div>`).join('')
+            : `<div class="card transcript">${hl(trText)}</div>`;
         body = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
             <input id="trfind" placeholder="دوّر جوه النص…" value="${esc(find)}" style="flex:1 1 auto;width:0;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;background:var(--paper);box-sizing:border-box" />
             <button class="btn ghost" data-action="tr-copy" data-id="${lec.id}" style="flex:0 0 auto;width:auto;padding:11px 14px">انسخ</button>
         </div>
         ${find ? `<div class="small muted" style="margin:0 2px 8px">${hits ? hits + ' نتيجة' : 'مفيش نتيجة للنص ده'}</div>` : ''}
-        <div class="card transcript">${shown}</div>`;
+        ${chunks.length > 1 ? `<div class="card">${shown}</div>` : shown}`;
         if (lec.rawText) {
             body += `<details class="card" style="margin-top:10px;padding:10px 12px">
                 <summary class="small bold" style="cursor:pointer">النص قبل تصحيح المصطلحات</summary>
@@ -3564,7 +3576,12 @@ function render() {
     }
     html += uploadDock();
     $app.innerHTML = html;
-    try { luluRender(); } catch (e) { /* لولو لسه ما اتركبتش */ }
+    try {
+        const rk = JSON.stringify(state.route || null);
+        if (state.ui._luluRk && state.ui._luluRk !== rk && lulu.open) { lulu.open = false; luluSave(); }
+        state.ui._luluRk = rk;
+        luluRender();
+    } catch (e) { /* لولو لسه ما اتركبتش */ }
 
     if (state.rec) {
         const t = document.getElementById('timer');
@@ -4107,7 +4124,7 @@ const LULU_STORE = 'doctory.lulu.v1';
 function luluLoad() {
     try {
         const o = JSON.parse(localStorage.getItem(LULU_STORE) || 'null');
-        return { open: !!(o && o.open), msgs: (o && Array.isArray(o.msgs)) ? o.msgs.slice(-60) : [], busy: false };
+        return { open: false, msgs: (o && Array.isArray(o.msgs)) ? o.msgs.slice(-60) : [], busy: false };
     } catch (e) { return { open: false, msgs: [], busy: false }; }
 }
 const lulu = luluLoad();

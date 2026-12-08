@@ -330,11 +330,11 @@ body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 .warm .badge-new{background:#8A5A2B}
 
 /* لولو: زرار دردشة عائم */
-#lulu-wrap{position:fixed;inset-inline-start:16px;bottom:72px;z-index:70}
-.lulu-fab{display:inline-flex;align-items:center;gap:4px;height:52px;min-width:52px;padding:0 16px;border:0;border-radius:26px;background:#0E7C6B;color:#fff;font:inherit;font-size:15px;font-weight:700;box-shadow:0 8px 24px rgba(14,124,107,.35);cursor:pointer}
+#lulu-wrap{position:fixed;inset-inline-start:14px;bottom:78px;z-index:70}
+.lulu-fab{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;padding:0;border:0;border-radius:50%;background:#0E7C6B;color:#fff;font:inherit;font-size:12.5px;font-weight:700;box-shadow:0 8px 24px rgba(14,124,107,.35);cursor:pointer}
 .lulu-fab:active{transform:scale(.97)}
 .lulu-panel[hidden]{display:none}
-.lulu-panel{position:fixed;inset-inline-start:12px;bottom:136px;width:min(380px,calc(100vw - 24px));max-height:min(72vh,560px);display:flex;flex-direction:column;background:var(--card,#fff);border-radius:18px;box-shadow:0 12px 44px rgba(0,0,0,.22);overflow:hidden;border:1px solid rgba(0,0,0,.06)}
+.lulu-panel{position:fixed;inset-inline:0;bottom:0;width:100%;max-height:74vh;display:flex;flex-direction:column;background:var(--card,#fff);border-radius:18px 18px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,.22);overflow:hidden;border:1px solid rgba(0,0,0,.06);z-index:80}
 .lulu-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#0E7C6B;color:#fff}
 .lulu-title{font-weight:700;font-size:15px}
 .lulu-x{background:transparent;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
@@ -354,7 +354,9 @@ body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 .lulu-form{display:flex;gap:8px;padding:10px;border-top:1px solid rgba(0,0,0,.06);background:var(--card,#fff)}
 .lulu-form input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid #d7dcdb;font:inherit;font-size:14px;background: var(--paper)}
 .lulu-form button{padding:10px 14px;border:0;border-radius:12px;background:#0E7C6B;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
-@media (max-width:420px){.lulu-panel{inset-inline-start:8px;width:calc(100vw - 16px);max-height:70vh;bottom:130px}.lulu-fab{height:48px;padding:0 14px}}
+.tr-block{border-top:1px dashed var(--line);padding-top:12px;margin-top:12px}
+.tr-block:first-child{border-top:0;padding-top:0;margin-top:0}
+.tr-head{font-weight:700;font-size:12.5px;color:var(--teal);margin-bottom:6px;letter-spacing:.2px}
 
 /* عناوين الإنجليزي بخط سيرِف زي عيّنة محمد، والعربي بيرجع لخط الإيد */
 h1.title, h2, .paper-title { font-family: 'Playfair Display', 'Aref Ruqaa', serif; }
