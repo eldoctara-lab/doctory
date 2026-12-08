@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.21';
+const APP_VERSION = '0.41.22';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -4422,6 +4422,11 @@ document.addEventListener('input', (e) => {
         render();
         const el = document.getElementById('trfind');
         if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (err) { /* ignore */ } }
+    }
+    if (e.target && e.target.id === 'examyear') {
+        // أول ما السنة تكمل ٤ أرقام بنحفظ على طول، من غير ما نستنى الطالب يلمس حاجة تانية
+        const digits = String(e.target.value || '').replace(/\D/g, '');
+        if (digits.length === 4) examSet('y', digits);
     }
     if (e.target && e.target.id === 'searchinput') {
         state.ui.search = e.target.value;
