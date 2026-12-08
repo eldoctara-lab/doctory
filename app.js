@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.37.3';
+const APP_VERSION = '0.37.4';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -1916,6 +1916,7 @@ function viewLecture(lec) {
                     <button class="btn small ghost" data-action="video" data-id="${lec.id}">اعمله تاني</button>
                 </div>
                 <p class="hint" style="margin:8px 2px 0">الفيديو شرائح من ملخصك، والصوت بيقراها.</p>
+                <p class="hint" style="margin:4px 2px 0">لو الصوت مش جاهز في اللحظة دي، طلبك بيتحفظ في الطابور وبيتعملك لوحده — مش هتخسر حاجة.</p>
             </div>`;
         } else {
             const orient = (v && v.orient) || 'portrait';
@@ -2151,7 +2152,8 @@ function viewPlan() {
         <div class="card sand">
             <div class="col" style="gap:8px">
                 <span class="bold" style="font-size:13.5px">تاريخ الامتحان</span>
-                <input id="examdate" type="date" value="${esc(state.plan.examDate)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
+                <input id="examdate" type="date" lang="ar-EG" value="${esc(state.plan.examDate)}" style="border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:var(--paper)" />
+                <p class="hint" style="margin:6px 2px 0">الترتيب: يوم / شهر / سنة</p>
                 ${left === null ? '<span class="small muted">لسه محددتش التاريخ.</span>' : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
             </div>
         </div>
