@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.26';
+const APP_VERSION = '0.41.27';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -2939,10 +2939,14 @@ function viewExam() {
         <span class="bold" style="font-size:14px">المواضيع اللي في الورقة</span>
         <ul class="sheet-list">${r.topics.filter((t) => (t.topic || '').trim()).map((t) => `<li><bdi>${rich(t.topic || '')}</bdi></li>`).join('')}</ul>
     </div>` : '';
-    const mock = r && r.mock && r.mock.length ? `<div class="card">
+    const mockItems = (Array.isArray(r?.mock) ? r.mock : []).filter((q) =>
+        q && typeof q.q === 'string' && q.q.trim() && Array.isArray(q.options) &&
+        q.options.length >= 2 && q.options.every((o) => typeof o === 'string' && o.trim()) &&
+        Number.isInteger(Number(q.answer_index)) && q.options[Number(q.answer_index)]);
+    const mock = mockItems.length ? `<div class="card">
         <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
-        <ol class="sheet-list">${r.mock.map((q) => `<li>${rich(q.q || '')}<ol class="small muted" type="A">${(q.options || []).map((o) => `<li>${rich(o)}</li>`).join('')}</ol><details class="small"><summary>شوف الإجابة</summary>${rich((q.options || [])[q.answer_index] || '')}${q.why ? '<p>' + rich(q.why) + '</p>' : ''}</details></li>`).join('')}</ol>
-    </div>` : '';
+        <ol class="sheet-list">${mockItems.map((q) => `<li>${rich(q.q)}<ol class="small muted" type="A" dir="${dirOf(q.q)}">${q.options.map((o) => `<li>${rich(o)}</li>`).join('')}</ol><details class="small"><summary>شوف الإجابة</summary><div dir="auto">${rich(q.options[Number(q.answer_index)])}</div>${q.why ? '<p dir="auto">' + rich(q.why) + '</p>' : ''}</details></li>`).join('')}</ol>
+    </div>` : r ? '<div class="card sand">مقدرتش أطلع أسئلة تدريب كاملة من الورقة دي. جرّب نسخة أوضح.</div>' : '';
     return `${topbar('امتحان قديم', 'home')}
     <div class="screen">
         <h1 class="title">امتحان قديم</h1>
