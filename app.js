@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.27';
+const APP_VERSION = '0.41.28';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -688,7 +688,10 @@ async function getQuota() {
 
 async function refreshQuota() {
     const q = await getQuota();
-    if (q) { state.quota = q; render(); }
+    if (!q) return;
+    state.quota = q;
+    // A quota response must not replace inputs on an unrelated screen.
+    if (state.route.name === 'home' || (state.route.name === 'settings' && !$app.contains(document.activeElement))) render();
 }
 
 function uploadDock() {
