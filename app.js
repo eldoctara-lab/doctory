@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.28';
+const APP_VERSION = '0.41.29';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -49,21 +49,39 @@ const esc = (s) => String(s == null ? '' : s)
 
 const LATIN_RUN = /[A-Za-z][A-Za-z0-9 .()\/\-–]*[A-Za-z0-9)]|[A-Za-z]/g;
 
+// القديم كان بيضيف علامات اتجاه جوه النص نفسه. نعزل المصطلحات في العرض بس.
+const BIDI_FORMAT = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const ARABIC_LETTER = '(?=\\p{L})\\p{Script=Arabic}';
+const STUCK_SCRIPTS = new RegExp(`(${ARABIC_LETTER})(?=[A-Za-z])|([A-Za-z])(?=${ARABIC_LETTER})`, 'gu');
+function cleanStudyText(text) {
+    return String(text ?? '')
+        .replace(BIDI_FORMAT, '')
+        .replace(STUCK_SCRIPTS, '$1$2 ')
+        .replace(/(بيتحقن|يتحقن|بتتحقن|فيفتح|بيفتح|يفتح)جنب/gu, '$1 جنب');
+}
+
 // بيعزل المصطلح الإنجليزي جوه النص العربي عشان الاتجاه ما يلخبطش
 function rich(text) {
-    const s = String(text == null ? '' : text);
+    const s = cleanStudyText(text);
     let out = '';
     let last = 0;
     let m;
     LATIN_RUN.lastIndex = 0;
     while ((m = LATIN_RUN.exec(s)) !== null) {
         const raw = m[0];
+        if (s[m.index - 1] === '(' && raw.endsWith(')') && !raw.slice(0, -1).includes('(')) {
+            const term = raw.slice(0, -1);
+            out += esc(s.slice(last, m.index - 1));
+            out += '<bdi dir="ltr" class="w' + (raw.length <= 28 ? ' term-short' : '') + '" data-w="' + esc(term) + '">(' + esc(term) + ')</bdi>';
+            last = m.index + raw.length;
+            continue;
+        }
         const trailMatch = raw.match(/[\s.()\/\-–:،,]+$/);
         const trail = trailMatch ? trailMatch[0] : '';
         const core = trail ? raw.slice(0, raw.length - trail.length) : raw;
         out += esc(s.slice(last, m.index));
         if (core) {
-            out += '<bdi class="w" data-w="' + esc(core) + '">' + esc(core) + '</bdi>';
+            out += '<bdi dir="ltr" class="w' + (core.length <= 28 ? ' term-short' : '') + '" data-w="' + esc(core) + '">' + esc(core) + '</bdi>';
         }
         out += esc(trail);
         last = m.index + raw.length;
@@ -220,8 +238,8 @@ function viewReview() {
         body = `<div class="flashcard">
                 <div class="counter"><span>${r.index + 1} من ${r.items.length}</span><span>${srsEntry(x.lec, x.i) ? 'مستحق' : 'جديد'}</span></div>
                 <p class="small muted">${rich(x.title)}${x.lec === 'demo-1' ? ' · مثال تجريبي' : ''}</p>
-                <div class="q" dir="auto">${rich(x.card.q)}</div>
-                ${r.revealed ? `<div class="a" dir="auto" style="margin-top:12px">${rich(x.card.a)}${x.card.a_ar ? '<p class="small">' + rich(x.card.a_ar) + '</p>' : ''}</div>` : ''}
+                <div class="q" dir="${dirOf(x.card.q)}">${rich(x.card.q)}</div>
+                ${r.revealed ? `<div class="a" dir="${dirOf(x.card.a)}" style="margin-top:12px">${rich(x.card.a)}${x.card.a_ar ? '<p class="small" dir="rtl">' + rich(x.card.a_ar) + '</p>' : ''}</div>` : ''}
                 <button class="flip" data-action="review-reveal" aria-expanded="${r.revealed}">${r.revealed ? 'اخفي الإجابة' : 'شوف الإجابة'}</button>
             </div>
             ${r.revealed ? `<p class="small muted" style="text-align:center">كانت سهلة ولا محتاجة تراجعها قريب؟</p>
@@ -406,6 +424,13 @@ function loadLectures() {
     } catch (e) { state.lectures = []; }
     // لو الصفحة اتقفلت أو اتعملها reload والمحاضرة لسه "بتتفّرغ"، منسيبها معلقة للأبد:
     // بنحوّلها لحالة فيها زرار «جرّب تاني»، والتسجيل نفسه محفوظ على الجهاز.
+    // Existing installs may have saved the older demo. Keep the user's review history and timestamps.
+    const sample = state.lectures.find((l) => l?.demo && l.id === 'demo-1');
+    if (sample) {
+        const updated = demoLecture();
+        sample.titleAr = updated.titleAr;
+        sample.data = updated.data;
+    }
     let recovered = false;
     state.lectures.forEach((l) => {
         if (l && l.status === 'processing') {
@@ -497,7 +522,7 @@ function demoLecture() {
                 { term: 'General anesthesia', explanation: 'بيغطي الجسم كله والوعي كمان، وده اللي بيفرقه عن الـ local.' },
             ],
             flashcards: [
-                { q: 'إيه الفرق بين الـ topical anesthesia والـ regional anesthesia؟', a: 'الـ topical بيشتغل على الـ mucous membranes بس ومن غير حقن، أما الـ regional فبيتحقن جنب الـ nerve وبيخدّر مساحة أكبر.' },
+                { q: 'إيه الفرق بين النوعين دول؟\nالتخدير السطحي (topical anesthesia)\nوالتخدير الناحي (regional anesthesia)', a: 'التخدير السطحي بيتحط على السطح من غير حقن.\nفي التخدير الناحي، المخدّر بيتحقن جنب العصب عشان يخدّر مساحة أكبر.' },
                 { q: 'الـ local anesthesia بيأثر على إيه في العصب؟', a: 'بيشتغل على الـ sodium channels، فبيمنع وصول الإحساس للمخ.' },
                 { q: 'المريض بيفقد الوعي في الـ local anesthesia؟', a: 'لأ. الوعي فاضل زي ما هو، وده الفرق الأساسي عن الـ general.' },
                 { q: 'امتى نستخدم الـ topical بدل الـ injection؟', a: 'لما نحتاج تخدير سطح بسيط زي الـ mucous membranes من غير حقن.' },
@@ -1716,7 +1741,8 @@ function stripArGloss(s) {
 }
 
 function dirOf(s) {
-    return /^[A-Za-z]/.test(String(s || '').trim()) ? 'ltr' : 'rtl';
+    const firstLetter = cleanStudyText(s).match(/\p{L}/u)?.[0];
+    return firstLetter && !/\p{Script=Arabic}/u.test(firstLetter) ? 'ltr' : 'rtl';
 }
 
 function paperBlocksHtml(blocks) {
@@ -2141,7 +2167,7 @@ function viewLecture(lec) {
             body = `
             <div class="flashcard">
                 <div class="counter"><span>${i + 1} من ${cards.length}</span><span>${state.ui.flipped ? 'الإجابة' : 'سؤال'}</span></div>
-                <div class="${state.ui.flipped ? 'a' : 'q'}" dir="auto">${rich(state.ui.flipped ? c.a : c.q)}${state.ui.flipped && c.a_ar ? '<div class="small muted" style="margin-top:10px;line-height:1.9">' + rich(c.a_ar) + '</div>' : ''}</div>
+                <div class="${state.ui.flipped ? 'a' : 'q'}" dir="${dirOf(state.ui.flipped ? c.a : c.q)}">${rich(state.ui.flipped ? c.a : c.q)}${state.ui.flipped && c.a_ar ? '<div class="small muted" dir="rtl" style="margin-top:10px;line-height:1.9">' + rich(c.a_ar) + '</div>' : ''}</div>
                 <button class="flip" data-action="flip">${state.ui.flipped ? 'ارجع للسؤال' : 'اقلب الكارت وشوف الإجابة'}</button>
             </div>
             ${state.ui.flipped ? `<div class="col" style="gap:6px;margin-top:10px">
