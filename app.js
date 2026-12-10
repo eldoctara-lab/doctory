@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.30';
+const APP_VERSION = '0.41.31';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -2186,7 +2186,7 @@ function viewLecture(lec) {
         }
     } else if (tab === 'questions') {
         const qs = d.questions || [];
-        const quiz = state.ui.quiz;
+        const quiz = state.ui.quiz.lectureId === lec.id ? state.ui.quiz : { on: false };
         const review = qs.map((q, qi) => {
             const picked = state.ui.answers[qi];
             const answered = picked !== undefined;
@@ -2196,7 +2196,7 @@ function viewLecture(lec) {
                     ${(q.options || []).map((opt, oi) => {
                         let cls = 'option';
                         if (answered) {
-                            if (oi === q.answer_index) cls += ' right';
+                            if (oi === Number(q.answer_index)) cls += ' right';
                             else if (oi === picked) cls += ' wrong';
                         }
                         return `<button class="${cls}" data-action="answer" data-q="${qi}" data-o="${oi}">
@@ -2244,23 +2244,33 @@ function viewLecture(lec) {
             <div class="row" style="margin-top:16px"><span class="bold" style="font-size:13.5px">راجع كل الأسئلة</span></div>
             ${review}`;
         } else if (quiz.done) {
-            const pct = Math.round((quiz.score / qs.length) * 100);
+            const total = quiz.order.length;
+            const pct = Math.round((quiz.score / total) * 100);
             const msg = pct >= 80 ? 'تمام كده، المحاضرة دي معاك.' : (pct >= 50 ? 'نص ونص، راجع النقط اللي غلطت فيها.' : 'ارجع للملخص وأهم النقاط تاني قبل ما تذاكر.');
             body = `<div class="card sand">
                 <div class="col" style="gap:8px;align-items:center;text-align:center">
                     <span class="small muted">نتيجتك</span>
-                    <span class="title" style="margin:0">${quiz.score} من ${qs.length}</span>
-                    <span class="small muted">${pct}% — ${msg}</span>
-                    <button class="btn" data-action="quiz-again" style="margin-top:6px">امتحنّي تاني</button>
+                    <span class="title" style="margin:0">${quiz.score} من ${total}</span>
+                    <span class="small muted">${pct}% · ${msg}</span>
+                    ${quiz.missed.length ? `<button class="btn" data-action="quiz-retry-missed">امتحنّي في الغلط بس (${quiz.missed.length})</button>` : ''}
+                    <button class="btn ghost" data-action="quiz-again" style="margin-top:6px">عيد الامتحان كله</button>
                 </div>
-            </div>`;
+            </div>${quiz.missed.length ? `<div class="card"><h3>راجع غلطاتك</h3>${quiz.missed.map(({ index, picked }) => {
+                const q = qs[index];
+                return `<details class="exam-mistake" style="margin:10px 0"><summary dir="${dirOf(q.q)}">${rich(q.q)}</summary>
+                    <div class="small">إجابتك: ${rich(q.options[picked])}</div>
+                    <div class="small bold">الصح: ${rich(q.options[q.answer_index])}</div>
+                    ${q.why ? `<p class="small" dir="${dirOf(q.why)}">${rich(q.why)}</p>` : ''}
+                    ${q.why_ar ? `<p class="small" dir="rtl">${rich(q.why_ar)}</p>` : ''}</details>`;
+            }).join('')}</div>` : ''}`;
         } else {
-            const q = qs[quiz.i] || {};
+            const q = qs[quiz.order[quiz.i]] || {};
+            const total = quiz.order.length;
             const picked = quiz.picked;
             const answered = picked !== null;
             body = `<div class="card">
                 <div class="row" style="justify-content:space-between;margin-bottom:8px">
-                    <span class="small muted">سؤال ${quiz.i + 1} من ${qs.length}</span>
+                    <span class="small muted">${quiz.retry ? 'مراجعة الغلط · ' : ''}سؤال ${quiz.i + 1} من ${total}</span>
                     <span class="pill">${quiz.score} صح</span>
                 </div>
                 <div class="bold" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich(q.q)}</div>
@@ -2268,7 +2278,7 @@ function viewLecture(lec) {
                     ${(q.options || []).map((opt, oi) => {
                         let cls = 'option';
                         if (answered) {
-                            if (oi === q.answer_index) cls += ' right';
+                            if (oi === Number(q.answer_index)) cls += ' right';
                             else if (oi === picked) cls += ' wrong';
                         }
                         return `<button class="${cls}" data-action="quiz-pick" data-o="${oi}">
@@ -2277,8 +2287,8 @@ function viewLecture(lec) {
                         </button>`;
                     }).join('')}
                 </div>
-                ${answered ? `<div class="why" style="margin-top:10px">${rich(q.why || '')}</div>
-                <button class="btn" data-action="quiz-next" style="margin-top:12px">${quiz.i + 1 === qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده'}</button>` : ''}
+                ${answered ? `<div class="why" dir="${dirOf(q.why)}" style="margin-top:10px">${rich(q.why || '')}${q.why_ar ? `<p class="small" dir="rtl">${rich(q.why_ar)}</p>` : ''}</div>
+                <button class="btn" data-action="quiz-next" style="margin-top:12px">${quiz.i + 1 === total ? 'شوف النتيجة' : 'السؤال اللي بعده'}</button>` : ''}
             </div>`;
         }
     } else if (tab === 'video') {
@@ -4391,21 +4401,27 @@ document.addEventListener('click', async (e) => {
         if (i < cards.length - 1) state.ui.cardIndex = i + 1;
         state.ui.flipped = false;
         render();
-    } else if (a === 'quiz-start' || a === 'quiz-again') {
-        state.ui.quiz = { on: true, i: 0, score: 0, picked: null, done: false };
+    } else if (a === 'quiz-start' || a === 'quiz-again' || a === 'quiz-retry-missed') {
+        const retry = a === 'quiz-retry-missed';
+        const order = retry ? (state.ui.quiz.missed || []).map((m) => m.index) : currentLectureQuestions().map((_, i) => i);
+        if (!order.length) return;
+        state.ui.quiz = { on: true, i: 0, score: 0, picked: null, done: false, order, missed: [], retry, lectureId: state.route.id };
         render();
     } else if (a === 'quiz-pick') {
         const quiz = state.ui.quiz;
-        if (quiz.picked !== null) return;
-        const q = currentLectureQuestions()[quiz.i] || {};
+        if (!quiz.on || quiz.done || quiz.picked !== null) return;
+        const index = quiz.order[quiz.i];
+        const q = currentLectureQuestions()[index];
         const o = Number(btn.dataset.o);
+        if (!q || !q.options?.[o]) return;
         quiz.picked = o;
-        if (o === q.answer_index) quiz.score += 1;
+        if (o === Number(q.answer_index)) quiz.score += 1;
+        else quiz.missed.push({ index, picked: o });
         render();
     } else if (a === 'quiz-next') {
-        const qs = currentLectureQuestions();
         const quiz = state.ui.quiz;
-        if (quiz.i + 1 >= qs.length) quiz.done = true;
+        if (!quiz.on || quiz.done || quiz.picked === null) return;
+        if (quiz.i + 1 >= quiz.order.length) quiz.done = true;
         else { quiz.i += 1; quiz.picked = null; }
         render();
     } else if (a === 'refresh-summary') {
