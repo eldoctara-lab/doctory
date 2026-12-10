@@ -9,7 +9,8 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.25';
+const APP_VERSION = '0.41.26';
+const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
 const NEW_FEATURES = {
@@ -112,6 +113,7 @@ const state = {
     rec: null,
     plan: { examDate: '', done: {}, ep: null },
     srs: {},
+    review: null,
     term: null,
     exam: { loading: false, error: '', result: null, name: '' },
     calc: { cw: '', cwMax: '', weight: '30', pass: '50', target: '85' },
@@ -200,6 +202,32 @@ function srsAllCards() {
         ((l.data || {}).flashcards || []).forEach((c, i) => out.push({ lec: l.id, title: l.title || 'محاضرة', i, card: c }));
     });
     return out;
+}
+
+function viewReview() {
+    const r = state.review;
+    let body;
+    if (!r) {
+        const { due, fresh } = srsOverview();
+        body = `<div class="card sand"><p>${due.length} مستحق · ${fresh.length} جديد</p>
+            <p class="small muted">هنبدأ بالكروت المستحقة، وبعدها نكمّل لحد 10 كروت لو فيه جديد.</p>
+            ${(due.length || fresh.length) ? '<button class="btn" data-action="review-start">ابدأ المراجعة</button>' : '<div class="small muted">مفيش كروت مستحقة أو جديدة دلوقتي. تقدر تراجع أي محاضرة من المكتبة.</div>'}</div>`;
+    } else if (r.index >= r.items.length) {
+        body = `<div class="card sand"><strong>خلصت المراجعة</strong><p role="status">راجعت ${r.index} من ${r.items.length} كارت.</p>
+            <button class="btn" data-action="nav" data-to="plan">ارجع لخطة المذاكرة</button></div>`;
+    } else {
+        const x = r.items[r.index];
+        body = `<div class="flashcard">
+                <div class="counter"><span>${r.index + 1} من ${r.items.length}</span><span>${srsEntry(x.lec, x.i) ? 'مستحق' : 'جديد'}</span></div>
+                <p class="small muted">${rich(x.title)}${x.lec === 'demo-1' ? ' · مثال تجريبي' : ''}</p>
+                <div class="q" dir="auto">${rich(x.card.q)}</div>
+                ${r.revealed ? `<div class="a" dir="auto" style="margin-top:12px">${rich(x.card.a)}${x.card.a_ar ? '<p class="small">' + rich(x.card.a_ar) + '</p>' : ''}</div>` : ''}
+                <button class="flip" data-action="review-reveal" aria-expanded="${r.revealed}">${r.revealed ? 'اخفي الإجابة' : 'شوف الإجابة'}</button>
+            </div>
+            ${r.revealed ? `<p class="small muted" style="text-align:center">كانت سهلة ولا محتاجة تراجعها قريب؟</p>
+                <div class="row" style="gap:6px">${[['hard','صعب'],['mid','متوسط'],['easy','سهل']].map(([grade,label]) => `<button class="btn small ghost" style="flex:1" data-action="review-rate" data-g="${grade}">${label}</button>`).join('')}</div>` : ''}`;
+    }
+    return `${topbar('مراجعة متباعدة', 'plan')}<div class="screen"><h1 class="title">مراجعة الكروت</h1>${body}</div>${bottomNav('home')}`;
 }
 
 function srsOverview() {
@@ -350,7 +378,7 @@ async function backfillTitles() {
     if (retitleRan) return;
     retitleRan = true;
     const tried = retitleTried();
-    const todo = readyLectures().filter((l) => !l.titleAr && !tried[l.id] && ((l.data && (l.data.summary || (l.data.key_points || []).length))));
+    const todo = readyLectures().filter((l) => !l.demo && !l.titleAr && !tried[l.id] && ((l.data && (l.data.summary || (l.data.key_points || []).length))));
     for (const l of todo.slice(0, 8)) {
         try {
             const out = await callApi('/retitle', {
@@ -456,6 +484,7 @@ function demoLecture() {
         durationSec: 3480,
         status: 'ready',
         demo: true,
+        titleAr: 'محاضرة تجريبية: التخدير الموضعي',
         bytes: 0,
         data: {
             title: 'مقدمة في التخدير الموضعي',
@@ -1320,7 +1349,7 @@ function viewHome() {
     else if (!st.done) heroSub = 'فاضل ' + st.tasks + ' مهمة في الخطة. خلّص واحدة والرقم بيتحرك.';
     else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
     const srsOv = srsOverview();
-    const srsChip = srsOv.due.length ? `<button class="dh-chip" data-action="nav" data-to="plan">مراجعة النهارده · ${srsOv.due.length}</button>` : '';
+    const srsChip = (srsOv.due.length || srsOv.fresh.length) ? `<button class="dh-chip" data-action="nav" data-to="review">${srsOv.due.length ? 'مراجعة النهارده · ' + srsOv.due.length : 'ابدأ مراجعة الكروت'}</button>` : '';
     const staleRows = stale.slice(0, 3).map((x) => {
         const days = Math.floor((Date.now() - x.last) / 86400000);
         return `
@@ -1360,7 +1389,7 @@ function viewHome() {
 
             ${needYear() ? `<button class="dh-year" data-action="ask-year">
                 <span class="dh-year-t">اختار فرقتك</span>
-                <span class="dh-year-s">عشان محاضراتك تروح لمكتبة كليتك الصح، مرة واحدة بس</span>
+                <span class="dh-year-s">عشان فرقتك تبقى محفوظة مع محاضراتك، مرة واحدة بس</span>
                 <span class="dh-chev">›</span>
             </button>` : ''}
 
@@ -1979,7 +2008,7 @@ function viewLecture(lec) {
             </div>
         </div>`;
     } else if (tab === 'summary') {
-        const stale = summaryIsStale(d);
+        const stale = !lec.demo && summaryIsStale(d);
         const busyRefresh = state.ui.refreshing === lec.id;
         const refreshCard = stale ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-bottom:10px">
             <div class="col" style="gap:8px">
@@ -2003,7 +2032,7 @@ function viewLecture(lec) {
             ${lec.shareId
                 ? `<button class="btn ghost" data-action="share-remove" data-id="${lec.id}" style="width:100%;margin-top:12px">متشاركة مع كليتك · الغِ المشاركة</button>
             <p class="hint" style="margin:6px 2px 0">الإلغاء بيشيلها من مكتبة الكلية على السيرفر. أي نسخة اتحمّلت على جهاز تاني قبل كده مش هتتشال.</p>`
-                : `<button class="btn" data-action="share-lecture" data-id="${lec.id}" style="width:100%;margin-top:12px">شارك في المكتبة</button>
+                : SHARING_PAUSED ? `<p class="hint">${SHARING_PAUSED}</p>` : `<button class="btn" data-action="share-lecture" data-id="${lec.id}" style="width:100%;margin-top:12px">شارك في المكتبة</button>
             <p class="hint" style="margin:6px 2px 0">المكتبة مفتوحة لأي حد يكتب نفس الكلية والفرقة — مفيش تحقق من العضوية.</p>`}
             ${state.ui.shareConfirm === lec.id ? `<div class="card" style="border-color:#E9D3AE;background:#FDF6E9;margin-top:10px">
                 <div class="col" style="gap:10px">
@@ -2342,7 +2371,7 @@ function viewLecture(lec) {
     ${topbar('', 'home')}
     <div class="screen">
         <div class="lecture-head">
-            <h2>${rich(lec.title)}</h2>
+            <h2>${rich(lecTitle(lec))}</h2>
             <span class="small muted">${rich(lec.subject || 'محاضرة')} · ${lec.durationSec ? fmtClock(lec.durationSec) : todayLabel(lec.createdAt)}</span>
         </div>
         <div class="tabs">
@@ -2370,6 +2399,7 @@ function searchIndex() {
 }
 
 async function loadGroup(subject) {
+    if (SHARING_PAUSED) return;
     const g = state.ui.group;
     if (g.loading) return;
     g.subject = subject; g.loading = true; g.error = ''; g.items = []; g.i = 0; g.picked = null; g.done = false; g.score = 0;
@@ -2389,7 +2419,16 @@ async function loadGroup(subject) {
     render();
 }
 
+function sharedPausedScreen(title) {
+    return `${topbar(title, 'library')}<div class="screen">
+        <h1 class="title">${esc(title)}</h1>
+        <div class="card sand"><strong>الميزة مقفولة مؤقتًا</strong><p>${SHARING_PAUSED}</p></div>
+        <button class="btn ghost" data-action="nav" data-to="library">ارجع لمحاضراتك</button>
+    </div>${bottomNav('library')}`;
+}
+
 function viewGroup() {
+    if (SHARING_PAUSED) return sharedPausedScreen('مذاكرة جماعية');
     const g = state.ui.group;
     const subject = state.route.id || g.subject || '';
     const college = state.settings.faculty || '';
@@ -2479,11 +2518,11 @@ function viewLibrary() {
         <button class="card row" data-action="nav" data-to="college" style="width:100%;cursor:pointer;text-align:right">
             <span class="col">
                 <span class="bold" style="font-size:13.5px">مكتبة كليتي</span>
-                <span class="small muted">المحاضرات اللي زمايلك في نفس الكلية والمادة شاركوها</span>
+                <span class="small muted">مقفولة مؤقتًا لحد ما يبقى فيه تحقق من العضوية</span>
             </span>
             <span class="btn small ghost">افتح</span>
         </button>
-        ${ready.length ? (noYear ? `<p class="hint" style="margin:2px 2px 10px">${noYear} محاضرة اتسجلت من غير فرقة — بتظهر عادي تحت موادها. اختار فرقتك من حسابي عشان الجديدة تروح للمكتبة الصح.</p>` : '') + blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
+        ${ready.length ? (noYear ? `<p class="hint" style="margin:2px 2px 10px">${noYear} محاضرة اتسجلت من غير فرقة — بتظهر عادي تحت موادها. اختار فرقتك من حسابي عشان الفرقة تتحفظ مع المحاضرات الجديدة.</p>` : '') + blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
     </div>
     ${bottomNav('library')}`;
 }
@@ -2491,10 +2530,10 @@ function viewLibrary() {
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
 function examParts() {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(state.plan.examDate || '');
-    if (m) return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
     const p = state.plan.ep;
-    return p ? { y: p.y || 0, m: p.m || 0, d: p.d || 0 } : { y: 0, m: 0, d: 0 };
+    if (p) return { y: p.y || 0, m: p.m || 0, d: p.d || 0 };
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(state.plan.examDate || '');
+    return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : { y: 0, m: 0, d: 0 };
 }
 
 function examSet(part, val) {
@@ -2509,7 +2548,8 @@ function examSet(part, val) {
     }
     const dt = new Date(p.y, p.m - 1, p.d);
     if (dt.getFullYear() !== p.y || dt.getMonth() !== p.m - 1 || dt.getDate() !== p.d) {
-        toast('التاريخ ده مش موجود في التقويم. راجع اليوم والشهر.');
+        state.plan.examDate = '';
+        savePlan();
         render();
         return;
     }
@@ -2525,7 +2565,7 @@ function viewPlan() {
     const left = planDaysLeft();
     const all = planTasks();
     const pending = all.filter((t) => !state.plan.done[t.key]);
-    const days = left === null ? null : Math.max(1, left);
+    const days = left === null || left < 0 ? null : Math.max(1, left);
     const per = days ? Math.max(1, Math.ceil(pending.length / days)) : 0;
     const todayTasks = days ? pending.slice(0, per) : [];
     const tomorrowCount = days ? Math.max(0, Math.min(per, pending.length - todayTasks.length)) : 0;
@@ -2549,6 +2589,7 @@ function viewPlan() {
         </button>`).join('');
 
     const doneCount = all.length - pending.length;
+    const lastDone = all.filter((t) => state.plan.done[t.key]).sort((a, b) => state.plan.done[b.key] - state.plan.done[a.key])[0];
     return `${topbar('خطة المذاكرة', 'home')}
     <div class="screen">
         <h1 class="title">خطة لحد الامتحان</h1>
@@ -2563,13 +2604,15 @@ function viewPlan() {
                     <input id="examyear" class="date-f" type="number" inputmode="numeric" min="2024" max="2040" placeholder="السنة" value="${ep.y || ''}" aria-label="السنة" style="flex:0 0 96px" />
                 </div>
                 <p class="hint" style="margin:6px 2px 0">اليوم / الشهر / السنة</p>
-                ${left === null ? '<span class="small muted">لسه محددتش التاريخ.</span>' : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
+                ${left === null ? `<span class="small muted">${ep.y && ep.m && ep.d ? 'التاريخ ده مش موجود. راجع اليوم والشهر.' : 'لسه محددتش التاريخ.'}</span>` : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
             </div>
         </div>
 
         <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مراجعة متباعدة</span><span class="small muted">${srs.due.length} مستحق · ${srs.fresh.length} لسه ماتراجعش</span></div>
+        ${(srs.due.length || srs.fresh.length) ? '<button class="btn" data-action="nav" data-to="review" style="width:100%;margin-bottom:8px">راجع الكروت ورا بعض</button>' : ''}
         ${srsList || `<div class="card"><span class="small muted">مفيش كارت مستحق النهارده.${srs.fresh.length ? ' عندك ' + srs.fresh.length + ' كارت لسه ماتراجعش — افتح محاضرة وابدأ من تاب «كروت».' : ''}</span></div>`}
 
+        ${lastDone ? `<div class="card row"><span class="small muted">خلّصت ${doneCount} من ${all.length} مهمة</span><button class="btn small ghost" data-action="plan-undo" data-key="${esc(lastDone.key)}">تراجع عن آخر مهمة</button></div>` : ''}
         ${days && todayTasks.length ? `
             <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مهام النهارده</span><span class="small muted">${todayTasks.length} مهمة</span></div>
             ${todayList}
@@ -2642,7 +2685,7 @@ async function loadCollege() {
 }
 
 function maybeAutoCollege(r) {
-    if (!r || r.name !== 'college') return;
+    if (SHARING_PAUSED || !r || r.name !== 'college') return;
     const key = collegeKey();
     if (!key) return;
     const sh = state.shared;
@@ -2655,6 +2698,7 @@ function sharedCounts(it) {
 }
 
 function viewCollege() {
+    if (SHARING_PAUSED) return sharedPausedScreen('مكتبة كليتي');
     const sh = state.shared;
     const college = (state.settings.faculty || '').trim();
     const year = (state.settings.year || '').trim();
@@ -2748,7 +2792,7 @@ async function loadTesseract() {
 }
 
 async function processExam(file) {
-    if (!file) return;
+    if (!file || state.exam.loading) return;
     state.exam = { loading: true, error: '', result: null, name: file.name || 'امتحان' };
     render();
     try {
@@ -2766,13 +2810,14 @@ async function processExam(file) {
         } else {
             const T = await loadTesseract();
             const url = URL.createObjectURL(file);
-            const out = await T.recognize(url, 'ara+eng');
-            text = (out && out.data && out.data.text) || '';
-            URL.revokeObjectURL(url);
+            try {
+                const out = await T.recognize(url, 'ara+eng');
+                text = (out && out.data && out.data.text) || '';
+            } finally { URL.revokeObjectURL(url); }
         }
         text = text.replace(/\s+/g, ' ').trim();
         if (text.length < 100) throw new Error('مقدرتش أقرا نص كفاية من الملف. صوّر الورقة أوضح أو ارفع PDF فيه نص.');
-        const out = await callApi('/exam', { text: text.slice(0, 55000) });
+        const out = await callApi('/exam', { text: text.slice(0, 26000) });
         state.exam = { loading: false, error: '', result: out, name: file.name || 'امتحان' };
         render();
         toast('التحليل جاهز');
@@ -2795,16 +2840,19 @@ function saveCalc() {
 
 function calcNumbers() {
     const c = state.calc;
-    const cw = parseFloat(c.cw);
-    const cwMax = parseFloat(c.cwMax);
-    const weight = parseFloat(c.weight);
-    const pass = parseFloat(c.pass);
-    const target = parseFloat(c.target);
-    if (!(cwMax > 0) || !(weight >= 0) || !(weight <= 100)) return null;
-    const cwPct = Math.max(0, Math.min(100, (isFinite(cw) ? cw : 0) / cwMax * 100));
+    const number = (v) => {
+        const normalized = String(v ?? '').trim().replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) % 16)).replace(/[٫,]/g, '.');
+        return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) ? Number(normalized) : NaN;
+    };
+    if (Object.values(c).some((v) => !String(v ?? '').trim())) return null;
+    const [cw, cwMax, weight, pass, target] = [c.cw, c.cwMax, c.weight, c.pass, c.target].map(number);
+    if (![cw, cwMax].every(Number.isFinite) || !(cwMax > 0) || !(cw >= 0 && cw <= cwMax)) return { error: 'درجتك في أعمال السنة لازم تكون من صفر لحد الدرجة الكاملة.' };
+    if (!(weight >= 0 && weight <= 100) || !(pass >= 0 && pass <= 100)) return { error: 'الوزن ودرجة النجاح لازم يكونوا بين 0% و100%.' };
+    if (!Number.isFinite(target)) return null;
+    const cwPct = cw / cwMax * 100;
     const fw = 100 - weight;
     const needed = (goal) => {
-        if (fw <= 0) return null;
+        if (fw <= 0) return cwPct >= goal ? 0 : Infinity;
         return (goal - cwPct * weight / 100) / (fw / 100);
     };
     return { cwPct, weight, fw, pass, target, needed };
@@ -2813,17 +2861,17 @@ function calcNumbers() {
 function neededText(v) {
     if (v === null) return '—';
     if (v <= 0) return 'كفاية اللي معاك';
-    if (v > 100) return 'صعب جدًا';
-    return Math.ceil(v) + '%';
+    if (v > 100 + 1e-9) return 'مش ممكن بالدرجات دي';
+    return Math.ceil(v - 1e-9) + '%';
 }
 
 function viewCalc() {
     const c = state.calc;
     const n = calcNumbers();
-    const rows = n ? `
+    const rows = n?.error ? `<div class="card sand" role="status">${esc(n.error)}</div>` : n ? `
         <div class="card sand">
             <div class="col" style="gap:6px">
-                <span class="small muted">أعمال السنة بتمثل ${Math.round(n.cwPct)}% من إجمالي المادة</span>
+                <span class="small muted">درجتك في أعمال السنة: ${Math.round(n.cwPct)}% · وزنها ${n.weight}% من المادة</span>
                 <span class="small muted">الامتحان النهائي وزنه ${n.fw}%</span>
             </div>
         </div>
@@ -2839,7 +2887,7 @@ function viewCalc() {
                 <span class="title" style="margin:0;font-size:22px;color:#0E7C6B">${neededText(n.needed(n.target))}</span>
             </div>
         </div>
-        <p class="hint">الرقم ده هو أقل درجة محتاجها في الفاينل (من 100). لو طلع «كفاية اللي معاك» يعني حتى لو جبت صفر في الفاينل هتعدّي.</p>` : '<div class="empty">اكتب درجتك في أعمال السنة وكام من كام، وأنا أحسبلك.</div>';
+        <p class="hint">الحسبة من مجموع المادة بس. لو كليتك بتشترط حد أدنى في الفاينل نفسه، لازم تحققه كمان. عدّل النسب على حسب لائحة مادتك.</p>` : '<div class="empty">اكتب درجتك في أعمال السنة وكام من كام، وأنا أحسبلك.</div>';
 
     return `${topbar('حاسبة الفاينل', 'home')}
     <div class="screen">
@@ -2875,7 +2923,7 @@ function viewCalc() {
                 </div>
             </div>
         </div>
-        ${rows}
+        <div id="calc-result" aria-live="polite">${rows}</div>
     </div>
     ${bottomNav('home')}`;
 }
@@ -2884,46 +2932,46 @@ function viewExam() {
     const ex = state.exam;
     const r = ex.result;
     const repeated = r && r.repeated && r.repeated.length ? `<div class="card">
-        <span class="bold" style="font-size:14px">الأسئلة المتكررة</span>
-        <ol class="sheet-list">${r.repeated.filter((it) => (it.q || '').trim()).map((it) => `<li>${rich(it.q || '')}${it.times > 1 ? ` <span class="pill amber">اتكرر ${it.times} مرة</span>` : ''}</li>`).join('')}</ol>
+        <span class="bold" style="font-size:14px">أسئلة من الورقة</span>
+        <ol class="sheet-list">${r.repeated.filter((it) => (it.q || '').trim()).map((it) => `<li>${rich(it.q || '')}</li>`).join('')}</ol>
     </div>` : '';
     const topics = r && r.topics && r.topics.length ? `<div class="card">
-        <span class="bold" style="font-size:14px">المواضيع اللي بتيجي كل سنة</span>
-        <ul class="sheet-list">${r.topics.filter((t) => (t.topic || '').trim()).map((t) => `<li><bdi>${rich(t.topic || '')}</bdi>${(t.why || '').trim() ? ' — ' + rich(t.why) : ''}</li>`).join('')}</ul>
+        <span class="bold" style="font-size:14px">المواضيع اللي في الورقة</span>
+        <ul class="sheet-list">${r.topics.filter((t) => (t.topic || '').trim()).map((t) => `<li><bdi>${rich(t.topic || '')}</bdi></li>`).join('')}</ul>
     </div>` : '';
     const mock = r && r.mock && r.mock.length ? `<div class="card">
         <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
-        <ol class="sheet-list">${r.mock.map((q) => `<li>${rich(q.q || '')}<div class="small muted" style="margin-top:2px">${(q.options || []).map((o, oi) => (oi === q.answer_index ? '✔ ' : '') + rich(o)).join(' · ')}</div></li>`).join('')}</ol>
+        <ol class="sheet-list">${r.mock.map((q) => `<li>${rich(q.q || '')}<ol class="small muted" type="A">${(q.options || []).map((o) => `<li>${rich(o)}</li>`).join('')}</ol><details class="small"><summary>شوف الإجابة</summary>${rich((q.options || [])[q.answer_index] || '')}${q.why ? '<p>' + rich(q.why) + '</p>' : ''}</details></li>`).join('')}</ol>
     </div>` : '';
     return `${topbar('امتحان قديم', 'home')}
     <div class="screen">
         <h1 class="title">امتحان قديم</h1>
-        <p class="sub">ارفع صورة أو PDF لامتحان سنة فاتت، وهقولك الأسئلة المتكررة والمواضيع اللي بتيجي كل سنة، وامتحان تجريبي على نفس النمط.</p>
+        <p class="sub">ارفع صورة أو PDF لامتحان قديم. هنطلع المواضيع اللي في الورقة ونعملك أسئلة تدريب على نفس النمط.</p>
         <label class="card row" style="cursor:pointer">
             <span class="col">
                 <span class="bold" style="font-size:13.5px">${ex.loading ? 'بيقرا ويحلل…' : 'ارفع الامتحان (صورة أو PDF)'}</span>
                 <span class="small muted">${ex.name ? esc(ex.name) : 'صورة من الموبايل أو ملف PDF'}</span>
             </span>
             <span class="btn small">اختار</span>
-            <input type="file" accept="application/pdf,.pdf,image/*" data-action="pick-exam" aria-label="ارفع امتحان قديم" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
+            <input type="file" accept="application/pdf,.pdf,image/*" data-action="pick-exam" ${ex.loading ? 'disabled' : ''} aria-label="ارفع امتحان قديم" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" />
         </label>
         ${ex.error ? `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><span class="small" style="color:var(--red)">${esc(ex.error)}</span></div>` : ''}
-        ${ex.loading ? '<div class="empty">بيقرا الامتحان ويطلّع المتكرر… ممكن ياخد نص دقيقة.</div>' : ''}
+        ${ex.loading ? '<div class="empty">بيقرا الورقة ويجهّز التدريب… الصور ممكن تاخد وقت أطول.</div>' : ''}
         ${!r && !ex.loading ? `<div class="col" style="gap:10px">
             <div class="card sand">
                 <div class="col" style="gap:8px">
                     <span class="bold">هتطلع إيه من الرفع</span>
-                    <span class="small muted">الأسئلة اللي بتتكرر سنة ورا سنة، والمواضيع اللي المحاضر بيجيب منها كل مرة، وامتحان تجريبي على نفس النمط تحلّه قبل الامتحان.</span>
+                    <span class="small muted">ملخص للمواضيع والأسئلة اللي في الورقة، وأسئلة تدريب بإجابات مخفية لحد ما تراجعها.</span>
                 </div>
             </div>
             <div class="card">
                 <div class="col" style="gap:6px">
                     <span class="bold" style="font-size:13.5px">عشان النتيجة تبقى أدق</span>
-                    <span class="small muted">امتحان واحد بيوريك الشكل. اتنين أو تلاتة بيوروك التكرار الحقيقي — ارفعهم واحد ورا التاني.</span>
+                    <span class="small muted">بنحلّل ملف واحد في كل مرة. رفع ملف جديد بيبدّل النتيجة القديمة، ومش بنقارن بين السنين.</span>
                     <span class="small muted">لو الصورة مش واضحة، صوّر الورقة على الطرابيزة بإضاءة قوية من فوق.</span>
                 </div>
             </div>
-            <button class="btn ghost" data-action="nav" data-to="home">افتح محاضرة واعمل ورقة المراجعة</button>
+            <button class="btn ghost" data-action="nav" data-to="library">افتح محاضرة واعمل ورقة المراجعة</button>
         </div>` : ''}
         ${repeated}${topics}${mock}
         ${r ? '<button class="btn" data-action="print-sheet" style="width:100%;margin-top:6px">اطبع أو خزّن PDF</button>' : ''}
@@ -3062,7 +3110,7 @@ function viewSettings() {
         </div>
 
         <button class="btn danger" data-action="wipe">امسح كل البيانات من الجهاز</button>
-        <p class="hint" style="text-align:center">التطبيق مجاني بالكامل، ومفيش اشتراك شهري. المحاضرات والصوت على جهازك، مش على سيرفر.</p>
+        <p class="hint" style="text-align:center">التطبيق مجاني بالكامل، ومفيش اشتراك شهري. محاضراتك بتظهر على الجهاز ده. لما تطلب التفريغ أو التحليل، الصوت أو النص بيتبعت لخدمة المعالجة. لو في طابور، التسجيل ممكن يتخزّن مؤقتًا عشان المعالجة تكمّل.</p>
     </div>
     ${bottomNav('settings')}`;
 }
@@ -3965,6 +4013,7 @@ function render() {
     else if (r.name === 'library') html = viewLibrary();
     else if (r.name === 'group') html = viewGroup();
     else if (r.name === 'plan') html = viewPlan();
+    else if (r.name === 'review') html = viewReview();
     else if (r.name === 'college') html = viewCollege();
     else if (r.name === 'exam') html = viewExam();
     else if (r.name === 'calc') html = viewCalc();
@@ -4034,6 +4083,7 @@ document.addEventListener('click', async (e) => {
 
     if (a === 'nav') {
         const to = btn.dataset.to;
+        if (to === 'review') state.review = null;
         if (to === 'home') { state.route = { name: 'home', id: null, tab: 'summary' }; location.hash = '#/'; }
         else { state.route = { name: to, id: null, tab: 'summary' }; location.hash = '#/' + to; }
         render();
@@ -4056,6 +4106,7 @@ document.addEventListener('click', async (e) => {
         location.hash = '#/lecture/' + id;
         render();
     } else if (a === 'share-lecture') {
+        if (SHARING_PAUSED) { toast(SHARING_PAUSED); return; }
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (!lec || !lec.data) { toast('مفيش محاضرة تتنشر.'); return; }
         if (!state.settings.faculty || !state.settings.year) {
@@ -4072,6 +4123,7 @@ document.addEventListener('click', async (e) => {
         state.ui.shareConfirm = null;
         render();
     } else if (a === 'share-do') {
+        if (SHARING_PAUSED) { toast(SHARING_PAUSED); return; }
         const lec = state.lectures.find((l) => l.id === btn.dataset.id);
         if (!lec || !lec.data) return;
         state.ui.shareConfirm = null;
@@ -4246,8 +4298,26 @@ document.addEventListener('click', async (e) => {
         if (e.target.closest('[data-stop]') && e.target !== btn) return;
         state.ui.term = null;
         render();
-    } else if (a === 'plan-done') {
-        state.plan.done[btn.dataset.key] = Date.now();
+    } else if (a === 'review-start') {
+        const { due, fresh } = srsOverview();
+        state.review = { items: due.concat(fresh.slice(0, Math.max(0, 10 - due.length))), index: 0, revealed: false };
+        render();
+    } else if (a === 'review-reveal') {
+        if (!state.review) return;
+        state.review.revealed = !state.review.revealed;
+        render();
+    } else if (a === 'review-rate') {
+        const r = state.review;
+        const x = r?.items[r.index];
+        if (!x || !r.revealed) return;
+        const result = srsRate(x.lec, x.i, btn.dataset.g);
+        r.index++;
+        r.revealed = false;
+        render();
+        toast(result.iv === 1 ? 'الكارت هيرجع لك بكرة' : 'الكارت هيرجع لك بعد ' + result.iv + ' يوم');
+    } else if (a === 'plan-done' || a === 'plan-undo') {
+        if (a === 'plan-undo') delete state.plan.done[btn.dataset.key];
+        else state.plan.done[btn.dataset.key] = Date.now();
         savePlan();
         render();
     } else if (a === 'open-at') {
@@ -4475,7 +4545,19 @@ document.addEventListener('click', async (e) => {
     }
 });
 
+const CALC_FIELDS = { 'calc-cw': 'cw', 'calc-cwmax': 'cwMax', 'calc-weight': 'weight', 'calc-pass': 'pass', 'calc-target': 'target' };
+function updateCalc(input) {
+    state.calc[CALC_FIELDS[input.id]] = input.value;
+    saveCalc();
+    const result = document.getElementById('calc-result');
+    if (!result) return;
+    const tmp = document.createElement('template');
+    tmp.innerHTML = viewCalc();
+    result.replaceChildren(...tmp.content.querySelector('#calc-result').childNodes);
+}
+
 document.addEventListener('input', (e) => {
+    if (e.target && CALC_FIELDS[e.target.id] && e.target.tagName === 'INPUT') updateCalc(e.target);
     if (e.target && e.target.id === 'trfind') {
         state.ui.trFind = e.target.value;
         const caret = e.target.selectionStart;
@@ -4522,11 +4604,8 @@ document.addEventListener('change', async (e) => {
         processPdf(t.files[0]);
     } else if (t.dataset && t.dataset.action === 'pick-exam' && t.files && t.files[0]) {
         processExam(t.files[0]);
-    } else if (t.id === 'calc-cw' || t.id === 'calc-cwmax' || t.id === 'calc-weight' || t.id === 'calc-pass' || t.id === 'calc-target') {
-        const key = { 'calc-cw': 'cw', 'calc-cwmax': 'cwMax', 'calc-weight': 'weight', 'calc-pass': 'pass', 'calc-target': 'target' }[t.id];
-        state.calc[key] = t.value;
-        saveCalc();
-        render();
+    } else if (t.id === 'calc-target') {
+        updateCalc(t);
     } else if (t.id === 'examday' || t.id === 'exammonth' || t.id === 'examyear') {
         examSet(t.id === 'examday' ? 'd' : (t.id === 'exammonth' ? 'm' : 'y'), t.value);
     } else if (t.id === 'autodel') {
@@ -4585,6 +4664,7 @@ function routeFromHash() {
     if (parts[0] === 'search') return { name: 'search', id: null, tab: 'summary' };
     if (parts[0] === 'library') return { name: 'library', id: null, tab: 'summary' };
     if (parts[0] === 'plan') return { name: 'plan', id: null, tab: 'summary' };
+    if (parts[0] === 'review') return { name: 'review', id: null, tab: 'summary' };
     if (parts[0] === 'college') return { name: 'college', id: null, tab: 'summary' };
     if (parts[0] === 'exam') return { name: 'exam', id: null, tab: 'summary' };
     if (parts[0] === 'calc') return { name: 'calc', id: null, tab: 'summary' };

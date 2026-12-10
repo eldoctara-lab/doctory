@@ -472,6 +472,13 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    // Closed until the server can verify enrollment and year from a trusted source.
+    // A self-entered college or year is never proof of enrollment.
+    if (['/share', '/library', '/lecture', '/group', '/group/answer', '/hit'].includes(url.pathname)) {
+      const response = json({ error: 'المشاركة مقفولة لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.', code: 'membership_verification_required' }, 403);
+      response.headers.set('Cache-Control', 'no-store');
+      return response;
+    }
     try {
       if (url.pathname === '/quota') {
         const device = url.searchParams.get('device') || 'anon';
