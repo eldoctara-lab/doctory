@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.29';
+const APP_VERSION = '0.41.30';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -2957,12 +2957,16 @@ function viewCalc() {
     ${bottomNav('home')}`;
 }
 
+function examQuestionHeading(question, index) {
+    return `<div class="exam-question" dir="${dirOf(question)}"><bdi class="exam-question-number" dir="ltr" aria-hidden="true">${index + 1}.</bdi><div>${rich(question)}</div></div>`;
+}
+
 function viewExam() {
     const ex = state.exam;
     const r = ex.result;
     const repeated = r && r.repeated && r.repeated.length ? `<div class="card">
         <span class="bold" style="font-size:14px">أسئلة من الورقة</span>
-        <ol class="sheet-list">${r.repeated.filter((it) => (it.q || '').trim()).map((it) => `<li>${rich(it.q || '')}</li>`).join('')}</ol>
+        <ol class="sheet-list exam-questions" role="list">${r.repeated.filter((it) => (it.q || '').trim()).map((it, i) => `<li>${examQuestionHeading(it.q, i)}</li>`).join('')}</ol>
     </div>` : '';
     const topics = r && r.topics && r.topics.length ? `<div class="card">
         <span class="bold" style="font-size:14px">المواضيع اللي في الورقة</span>
@@ -2974,7 +2978,9 @@ function viewExam() {
         Number.isInteger(Number(q.answer_index)) && q.options[Number(q.answer_index)]);
     const mock = mockItems.length ? `<div class="card">
         <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
-        <ol class="sheet-list">${mockItems.map((q) => `<li>${rich(q.q)}<ol class="small muted" type="A" dir="${dirOf(q.q)}">${q.options.map((o) => `<li>${rich(o)}</li>`).join('')}</ol><details class="small"><summary>شوف الإجابة</summary><div dir="auto">${rich(q.options[Number(q.answer_index)])}</div>${q.why ? '<p dir="auto">' + rich(q.why) + '</p>' : ''}</details></li>`).join('')}</ol>
+        <ol class="sheet-list exam-questions" role="list">${mockItems.map((q, i) => `<li>
+            ${examQuestionHeading(q.q, i)}
+            <ol class="small muted" type="A" dir="${dirOf(q.q)}">${q.options.map((o) => `<li>${rich(o)}</li>`).join('')}</ol><details class="small"><summary>شوف الإجابة</summary><div dir="auto">${rich(q.options[Number(q.answer_index)])}</div>${q.why ? '<p dir="auto">' + rich(q.why) + '</p>' : ''}</details></li>`).join('')}</ol>
     </div>` : r ? '<div class="card sand">مقدرتش أطلع أسئلة تدريب كاملة من الورقة دي. جرّب نسخة أوضح.</div>' : '';
     return `${topbar('امتحان قديم', 'home')}
     <div class="screen">
