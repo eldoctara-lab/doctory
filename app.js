@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.34';
+const APP_VERSION = '0.41.35';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -48,7 +48,7 @@ const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const LATIN_RUN = /[A-Za-z][A-Za-z0-9 .()\/\-–]*[A-Za-z0-9)]|[A-Za-z]/g;
+const LATIN_RUN = /[A-Za-z][A-Za-z0-9 .()\/\-–—‑+±,':%µ°αβγ]*[A-Za-z0-9)]|[A-Za-z]/g;
 
 // القديم كان بيضيف علامات اتجاه جوه النص نفسه. نعزل المصطلحات في العرض بس.
 const BIDI_FORMAT = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
@@ -64,6 +64,10 @@ function cleanStudyText(text) {
 // بيعزل المصطلح الإنجليزي جوه النص العربي عشان الاتجاه ما يلخبطش
 function rich(text) {
     const s = cleanStudyText(text);
+    // سطر إنجليزي بالكامل: نعزله كوحدة واحدة عشان الأرقام والشرطات ما تتقلبش جوه العربي
+    if (/[A-Za-z]/.test(s) && !/[\u0600-\u06FF]/.test(s)) {
+        return '<bdi dir="ltr">' + esc(s) + '</bdi>';
+    }
     let out = '';
     let last = 0;
     let m;
