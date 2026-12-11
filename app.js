@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.37';
+const APP_VERSION = '0.41.38';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -389,6 +389,7 @@ function viewBank() {
             <span class="small muted">خلصت مراجعة غلطك</span>
             <span class="title" style="margin:0">${b.right} صح من ${b.order.length}</span>
             <span class="small muted">${b.mastered ? b.mastered + ' سؤال اتقنتهم وخرجوا من البنك. ' : ''}${b.remaining ? 'فاضل ' + b.remaining + ' في البنك — محتاجين مرة كمان صح عشان يخرجوا.' : 'البنك فضي دلوقتي.'}</span>
+            ${todayReview().cardsDue ? `<button class="btn" data-action="today-start" style="margin-top:6px">راجع كروتك (${todayReview().cardsDue})</button>` : ''}
             <button class="btn ghost" data-action="bank-close" style="margin-top:6px">تمام</button>
         </div></div>`;
     } else if (!items.length) {
@@ -439,8 +440,10 @@ function viewReview() {
             <p class="small muted">هنبدأ بالكروت المستحقة، وبعدها نكمّل لحد 10 كروت لو فيه جديد.</p>
             ${(due.length || fresh.length) ? '<button class="btn" data-action="review-start">ابدأ المراجعة</button>' : '<div class="small muted">مفيش كروت مستحقة أو جديدة دلوقتي. تقدر تراجع أي محاضرة من المكتبة.</div>'}</div>`;
     } else if (r.index >= r.items.length) {
+        const dueMistakes = mistakeStats().due.length;
         body = `<div class="card sand"><strong>خلصت المراجعة</strong><p role="status">راجعت ${r.index} من ${r.items.length} كارت.</p>
-            <button class="btn" data-action="nav" data-to="plan">ارجع لخطة المذاكرة</button></div>`;
+            ${dueMistakes ? `<button class="btn" data-action="bank-start" style="width:100%">كمّل في غلطك (${dueMistakes})</button>` : ''}
+            <button class="btn ghost" data-action="nav" data-to="plan" style="margin-top:${dueMistakes ? '8px' : '0'}">ارجع لخطة المذاكرة</button></div>`;
     } else {
         const x = r.items[r.index];
         body = `<div class="flashcard">
@@ -608,6 +611,40 @@ function mistakeItems() {
 function examOrLectureMiss(item) {
     if (item.lecId === 'exam') examMistakeAdd(item.q, item.lec.titleAr || 'امتحان قديم');
     else mistakeAdd(item.lecId, item.qi);
+}
+
+function startBankSession(onlyLec) {
+    const { items, due } = mistakeStats();
+    const pool = onlyLec ? items.filter((x) => x.lecId === onlyLec) : items;
+    if (!pool.length) { toast('مفيش أسئلة غلط في البنك.'); return false; }
+    const dueSet = {};
+    (onlyLec ? pool : due).forEach((x) => { dueSet[x.key] = 1; });
+    const ordered = pool.filter((x) => dueSet[x.key]).concat(pool.filter((x) => !dueSet[x.key]));
+    state.ui.bank = { on: true, i: 0, picked: null, done: false, right: 0, mastered: 0, remaining: 0, order: ordered.map((x) => x.key) };
+    if (!state.route || state.route.name !== 'bank') {
+        state.route = { name: 'bank', id: null, tab: 'summary' };
+        location.hash = '#/bank';
+    }
+    render();
+    return true;
+}
+
+function todayReview() {
+    const s = srsOverview();
+    const mk = mistakeStats();
+    return { cardsDue: s.due.length, cardsFresh: s.fresh.length, mistakesDue: mk.due.length };
+}
+
+function startCardReview() {
+    const { due, fresh } = srsOverview();
+    if (!due.length && !fresh.length) return false;
+    state.review = { items: due.concat(fresh.slice(0, Math.max(0, 10 - due.length))), index: 0, revealed: false };
+    if (!state.route || state.route.name !== 'review') {
+        state.route = { name: 'review', id: null, tab: 'summary' };
+        location.hash = '#/review';
+    }
+    render();
+    return true;
 }
 
 function mistakeStats() {
@@ -1735,10 +1772,15 @@ function viewHome() {
     else if (!st.done) heroSub = 'فاضل ' + st.tasks + ' مهمة في الخطة. خلّص واحدة والرقم بيتحرك.';
     else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
     const srsOv = srsOverview();
-    const srsChip = (srsOv.due.length || srsOv.fresh.length) ? `<button class="dh-chip" data-action="nav" data-to="review">${srsOv.due.length ? 'مراجعة النهارده · ' + srsOv.due.length : 'ابدأ مراجعة الكروت'}</button>` : '';
+    const todayN = todayReview();
+    const todayTotal = todayN.cardsDue + todayN.mistakesDue;
+    const todayLabel = todayTotal
+        ? 'مراجعة النهارده · ' + [todayN.cardsDue ? todayN.cardsDue + ' كارت' : '', todayN.mistakesDue ? todayN.mistakesDue + ' غلط' : ''].filter(Boolean).join(' + ')
+        : (todayN.cardsFresh ? 'ابدأ مراجعة الكروت' : '');
+    const srsChip = todayLabel ? `<button class="dh-chip" data-action="today-start">${todayLabel}</button>` : '';
     const mk = mistakeStats();
     const mixedChip = mixedPool().length >= 4 ? '<button class="dh-chip" data-action="nav" data-to="mixed">امتحان شامل</button>' : '';
-    const bankChip = `<button class="dh-chip" data-action="nav" data-to="bank">${mk.due.length ? 'غلطك النهارده · ' + mk.due.length : (mk.items.length ? 'بنك الأخطاء · ' + mk.items.length : 'بنك الأخطاء')}</button>`;
+    const bankChip = `<button class="dh-chip" data-action="nav" data-to="bank">${mk.items.length ? 'بنك الأخطاء · ' + mk.items.length : 'بنك الأخطاء'}</button>`;
     const staleRows = stale.slice(0, 3).map((x) => {
         const days = Math.floor((Date.now() - x.last) / 86400000);
         return `
@@ -4856,15 +4898,12 @@ document.addEventListener('click', async (e) => {
         else { m.i += 1; m.picked = null; }
         render();
     } else if (a === 'bank-start') {
-        const onlyLec = btn.dataset.id || '';
-        const { items, due } = mistakeStats();
-        const pool = onlyLec ? items.filter((x) => x.lecId === onlyLec) : items;
-        if (!pool.length) { toast('مفيش أسئلة غلط في البنك.'); return; }
-        const dueSet = {};
-        (onlyLec ? pool : due).forEach((x) => { dueSet[x.key] = 1; });
-        const ordered = pool.filter((x) => dueSet[x.key]).concat(pool.filter((x) => !dueSet[x.key]));
-        state.ui.bank = { on: true, i: 0, picked: null, done: false, right: 0, mastered: 0, remaining: 0, order: ordered.map((x) => x.key) };
-        render();
+        startBankSession(btn.dataset.id || '');
+    } else if (a === 'today-start') {
+        const t = todayReview();
+        if (t.cardsDue || t.cardsFresh) startCardReview();
+        else if (t.mistakesDue) startBankSession('');
+        else toast('مفيش حاجة مستحقة النهارده — ذاكر محاضرة جديدة.');
     } else if (a === 'bank-pick') {
         const b = state.ui.bank;
         if (!b || !b.on || b.done) return;
