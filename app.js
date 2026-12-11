@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.31';
+const APP_VERSION = '0.41.32';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -32,6 +32,7 @@ const newBadge = (key) => (isNew(key) ? '<span class="badge-new">جديد</span>
 const LS_SETTINGS = 'doctory.settings.v1';
 const LS_PLAN = 'doctory.plan.v1';
 const LS_SRS = 'doctory.srs.v1';
+const LS_MISTAKES = 'doctory.mistakes.v1';
 const LS_LECTURES = 'doctory.lectures.v1';
 const IDB_NAME = 'doctory-audio';
 const IDB_STORE = 'audio';
@@ -131,6 +132,7 @@ const state = {
     rec: null,
     plan: { examDate: '', done: {}, ep: null },
     srs: {},
+    mistakes: {},
     review: null,
     term: null,
     exam: { loading: false, error: '', result: null, name: '' },
@@ -139,7 +141,7 @@ const state = {
     video: { busy: false, pct: 0, stage: '', url: '', err: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', dashPeriod: 'week', quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null }, needYear: false, yearAfter: null },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', dashPeriod: 'week', bank: { on: false, i: 0, picked: null, done: false, order: [], right: 0, mastered: 0, remaining: 0 }, quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null }, needYear: false, yearAfter: null },
 };
 
 function loadSettings() {
@@ -222,6 +224,89 @@ function srsAllCards() {
     return out;
 }
 
+function viewBank() {
+    const { items, due } = mistakeStats();
+    const b = state.ui.bank || { on: false };
+    let body;
+    if (b.on && !b.done && b.order.length) {
+        const it = b.order[b.i] || {};
+        const found = lectureQuestion(it.lecId, it.qi);
+        const q = found.q;
+        if (!q) {
+            body = `<div class="card"><p>السؤال ده مش موجود في المحاضرة دلوقتي.</p>
+                <button class="btn" data-action="bank-next" style="width:100%">اللي بعده</button></div>`;
+        } else {
+            const picked = b.picked;
+            const answered = picked !== null && picked !== undefined;
+            body = `<div class="card">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                    <span class="small muted">سؤال ${b.i + 1} من ${b.order.length}</span>
+                    <span class="small muted">${rich(lecTitle(found.lec))}</span>
+                </div>
+                <div class="bold" dir="${dirOf(q.q)}" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich(q.q)}</div>
+                <div class="col" style="gap:8px">
+                    ${(q.options || []).map((opt, oi) => {
+                        let cls = 'option';
+                        if (answered) {
+                            if (oi === Number(q.answer_index)) cls += ' right';
+                            else if (oi === Number(picked)) cls += ' wrong';
+                        }
+                        return `<button class="${cls}" data-action="bank-pick" data-o="${oi}" ${answered ? 'disabled' : ''}>
+                            <span class="letter">${['أ', 'ب', 'ج', 'د'][oi] || oi + 1}</span>
+                            <span>${rich(opt)}</span>
+                        </button>`;
+                    }).join('')}
+                </div>
+                ${answered ? `<div class="why" dir="auto" style="margin-top:10px">${rich(q.why || '')}${q.why_ar ? '<div class="small muted" style="margin-top:8px;line-height:1.9">' + rich(q.why_ar) + '</div>' : ''}</div>
+                    <button class="btn" data-action="bank-next" style="width:100%;margin-top:12px">${b.i + 1 >= b.order.length ? 'خلصت' : 'اللي بعده'}</button>` : ''}
+            </div>`;
+        }
+    } else if (b.on && b.done) {
+        body = `<div class="card sand"><div class="col" style="gap:8px;align-items:center;text-align:center">
+            <span class="small muted">خلصت مراجعة غلطك</span>
+            <span class="title" style="margin:0">${b.right} صح من ${b.order.length}</span>
+            <span class="small muted">${b.mastered ? b.mastered + ' سؤال اتقنتهم وخرجوا من البنك. ' : ''}${b.remaining ? 'فاضل ' + b.remaining + ' في البنك — محتاجين مرة كمان صح عشان يخرجوا.' : 'البنك فضي دلوقتي.'}</span>
+            <button class="btn ghost" data-action="bank-close" style="margin-top:6px">تمام</button>
+        </div></div>`;
+    } else if (!items.length) {
+        body = `<div class="card sand"><p class="bold">البنك فاضي</p>
+            <p class="small muted">أي سؤال تغلط فيه في أي محاضرة بيتحفظ هنا لوحده. تحلّه صح مرتين، يخرج من البنك.</p>
+            <button class="btn" data-action="nav" data-to="library">روح للمكتبة</button></div>`;
+    } else {
+        const groups = {};
+        const order = [];
+        items.forEach((x) => {
+            if (!groups[x.lecId]) { groups[x.lecId] = []; order.push(x.lecId); }
+            groups[x.lecId].push(x);
+        });
+        const list = order.map((lecId) => {
+            const g = groups[lecId];
+            return `<div class="card">
+                <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+                    <span class="bold" style="font-size:14px">${rich(lecTitle(g[0].lec))}</span>
+                    <span class="small muted">${g.length}</span>
+                </div>
+                ${g.map((x) => `<details class="exam-mistake" style="margin:8px 0"><summary dir="${dirOf(x.q.q)}">${rich(x.q.q)}</summary>
+                    <div class="small" style="line-height:1.9;margin-top:8px">الإجابة الصح: ${rich((x.q.options || [])[x.q.answer_index] || '')}</div>
+                    ${x.q.why ? `<div class="small muted" style="margin-top:6px;line-height:1.9">${rich(x.q.why)}</div>` : ''}
+                    <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px">
+                        <span class="small muted">غلطت فيها ${Number(x.m.n) || 1} مرة</span>
+                        <button class="ghost-btn" data-action="bank-drop" data-lec="${x.lecId}" data-q="${x.qi}">شيلها من البنك</button>
+                    </div>
+                </details>`).join('')}
+            </div>`;
+        }).join('');
+        body = `<div class="card sand">
+            <div class="col" style="gap:10px">
+                <span class="bold" style="font-size:15px">${items.length} سؤال غلطت فيهم</span>
+                <span class="small muted">${due.length ? due.length + ' مستحقين النهارده. ' : ''}بنبدأ بالمستحق، وكل سؤال تحلّه صح مرتين يخرج من البنك.</span>
+                <button class="btn" data-action="bank-start">ذاكر غلطك (${due.length || items.length})</button>
+            </div>
+        </div>${list}`;
+    }
+    return `${topbar('بنك الأخطاء', 'home')}<div class="screen"><h1 class="title">بنك الأخطاء</h1>${body}</div>${bottomNav('home')}`;
+}
+
 function viewReview() {
     const r = state.review;
     let body;
@@ -260,6 +345,93 @@ function srsOverview() {
     });
     due.sort((a, b) => String(a.e.due).localeCompare(String(b.e.due)));
     return { all, due, fresh };
+}
+
+/* ---------------- بنك الأخطاء ---------------- */
+
+function loadMistakes() {
+    try {
+        const raw = localStorage.getItem(LS_MISTAKES);
+        const p = raw ? JSON.parse(raw) : null;
+        if (p && typeof p === 'object') state.mistakes = p;
+    } catch (e) { /* ignore */ }
+}
+
+function saveMistakes() {
+    try { localStorage.setItem(LS_MISTAKES, JSON.stringify(state.mistakes)); }
+    catch (e) { toast('مش قادر أحفظ بنك الأخطاء على الجهاز'); }
+}
+
+function mistakeKey(lecId, qi) { return lecId + ':q' + qi; }
+
+function lectureQuestion(lecId, qi) {
+    const lec = state.lectures.find((l) => l.id === lecId);
+    const qs = (lec && lec.data && lec.data.questions) || [];
+    return { lec: lec || null, q: qs[qi] || null };
+}
+
+function mistakeAdd(lecId, qi) {
+    const { lec, q } = lectureQuestion(lecId, qi);
+    if (!lec || !q) return;
+    const k = mistakeKey(lecId, qi);
+    const cur = state.mistakes[k] || { n: 0, right: 0, first: Date.now() };
+    cur.n = (Number(cur.n) || 0) + 1;
+    cur.right = 0;
+    cur.last = Date.now();
+    cur.due = srsAddDays(todayISO(), 1);
+    state.mistakes[k] = cur;
+    saveMistakes();
+}
+
+function mistakeHit(lecId, qi) {
+    const k = mistakeKey(lecId, qi);
+    const cur = state.mistakes[k];
+    if (!cur) return null;
+    const right = (Number(cur.right) || 0) + 1;
+    if (right >= 2) { delete state.mistakes[k]; saveMistakes(); return 'mastered'; }
+    cur.right = right;
+    cur.last = Date.now();
+    cur.due = srsAddDays(todayISO(), 1);
+    state.mistakes[k] = cur;
+    saveMistakes();
+    return 'kept';
+}
+
+function mistakeDrop(lecId, qi) {
+    const k = mistakeKey(lecId, qi);
+    if (state.mistakes[k]) { delete state.mistakes[k]; saveMistakes(); }
+}
+
+function mistakeItems() {
+    const out = [];
+    Object.keys(state.mistakes).forEach((k) => {
+        const m = state.mistakes[k] || {};
+        const cut = k.lastIndexOf(':q');
+        if (cut < 1) return;
+        const lecId = k.slice(0, cut);
+        const qi = Number(k.slice(cut + 2));
+        if (!Number.isFinite(qi)) return;
+        const { lec, q } = lectureQuestion(lecId, qi);
+        if (!lec || !q) return;
+        out.push({ key: k, lecId, qi, lec, q, m });
+    });
+    out.sort((a, b) => {
+        const da = String(a.m.due || '');
+        const db = String(b.m.due || '');
+        if (da !== db) return da.localeCompare(db);
+        return (Number(b.m.n) || 0) - (Number(a.m.n) || 0);
+    });
+    return out;
+}
+
+function mistakeStats() {
+    const t = todayISO();
+    const items = mistakeItems();
+    return { items, due: items.filter((x) => String(x.m.due || '') <= t) };
+}
+
+function mistakeCount(lecId) {
+    return mistakeItems().filter((x) => x.lecId === lecId).length;
 }
 
 /* ---------------- تنبيه المحاضرة المنسية ---------------- */
@@ -1378,6 +1550,8 @@ function viewHome() {
     else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
     const srsOv = srsOverview();
     const srsChip = (srsOv.due.length || srsOv.fresh.length) ? `<button class="dh-chip" data-action="nav" data-to="review">${srsOv.due.length ? 'مراجعة النهارده · ' + srsOv.due.length : 'ابدأ مراجعة الكروت'}</button>` : '';
+    const mk = mistakeStats();
+    const bankChip = `<button class="dh-chip" data-action="nav" data-to="bank">${mk.due.length ? 'غلطك النهارده · ' + mk.due.length : (mk.items.length ? 'بنك الأخطاء · ' + mk.items.length : 'بنك الأخطاء')}</button>`;
     const staleRows = stale.slice(0, 3).map((x) => {
         const days = Math.floor((Date.now() - x.last) / 86400000);
         return `
@@ -1446,6 +1620,7 @@ function viewHome() {
             <div class="dh-chips">
                 <button class="dh-chip" data-action="nav" data-to="plan">خطة المذاكرة</button>
                 ${srsChip}
+                ${bankChip}
                 <button class="dh-chip" data-action="nav" data-to="calc">حاسبة الفاينل</button>
                 <button class="dh-chip" data-action="nav" data-to="exam">امتحان قديم</button>
             </div>
@@ -2213,6 +2388,8 @@ function viewLecture(lec) {
             body = '<div class="empty">مفيش أسئلة في المحاضرة دي.</div>';
         } else if (!quiz.on) {
             const o = state.ui.oral;
+            const lecMistakeCount = mistakeCount(lec.id);
+            const lecBank = lecMistakeCount ? `<button class="btn small ghost" data-action="bank-start" data-id="${lec.id}" style="width:100%;margin-bottom:10px">راجع غلطك في المحاضرة دي (${lecMistakeCount})</button>` : '';
             const oralCard = o.on ? `<div class="card" style="border-color:#BFE3DA;background:#F2FBF8;margin-bottom:10px">
                 <div class="row" style="justify-content:space-between;margin-bottom:6px">
                     <span class="bold" style="font-size:14px">تسميع بالصوت</span>
@@ -2232,7 +2409,7 @@ function viewLecture(lec) {
                 ${!o.result && !o.busy ? `<button class="btn" data-action="${o.rec ? 'oral-stop' : 'oral-rec'}" style="width:100%">${o.rec ? '⏹ وقّف وصحّح' : '🎙 ابدأ الإجابة بصوتك'}</button>` : ''}
                 <button class="btn small ghost" data-action="oral-close" style="width:100%;margin-top:8px">اقفل التسميع</button>
             </div>` : '';
-            body = `${oralCard}<div class="card sand">
+            body = `${lecBank}${oralCard}<div class="card sand">
                 <div class="col" style="gap:10px">
                     <span class="bold" style="font-size:15px">امتحنّي</span>
                     <span class="small muted">${qs.length} سؤال على المحاضرة، سؤال ورا سؤال، وتصحيح على طول.</span>
@@ -4066,6 +4243,7 @@ function render() {
     else if (r.name === 'college') html = viewCollege();
     else if (r.name === 'exam') html = viewExam();
     else if (r.name === 'calc') html = viewCalc();
+    else if (r.name === 'bank') html = viewBank();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -4416,13 +4594,54 @@ document.addEventListener('click', async (e) => {
         if (!q || !q.options?.[o]) return;
         quiz.picked = o;
         if (o === Number(q.answer_index)) quiz.score += 1;
-        else quiz.missed.push({ index, picked: o });
+        else { quiz.missed.push({ index, picked: o }); mistakeAdd(state.route.id, index); }
         render();
     } else if (a === 'quiz-next') {
         const quiz = state.ui.quiz;
         if (!quiz.on || quiz.done || quiz.picked === null) return;
         if (quiz.i + 1 >= quiz.order.length) quiz.done = true;
         else { quiz.i += 1; quiz.picked = null; }
+        render();
+    } else if (a === 'bank-start') {
+        const onlyLec = btn.dataset.id || '';
+        const { items, due } = mistakeStats();
+        const pool = onlyLec ? items.filter((x) => x.lecId === onlyLec) : items;
+        if (!pool.length) { toast('مفيش أسئلة غلط في البنك.'); return; }
+        const dueSet = {};
+        (onlyLec ? pool : due).forEach((x) => { dueSet[x.key] = 1; });
+        const ordered = pool.filter((x) => dueSet[x.key]).concat(pool.filter((x) => !dueSet[x.key]));
+        state.ui.bank = { on: true, i: 0, picked: null, done: false, right: 0, mastered: 0, remaining: 0, order: ordered.map((x) => ({ lecId: x.lecId, qi: x.qi })) };
+        render();
+    } else if (a === 'bank-pick') {
+        const b = state.ui.bank;
+        if (!b || !b.on || b.done) return;
+        if (b.picked !== null && b.picked !== undefined) return;
+        const it = b.order[b.i];
+        if (!it) return;
+        const q = lectureQuestion(it.lecId, it.qi).q;
+        if (!q) return;
+        const o = Number(btn.dataset.o);
+        if (!q.options || !q.options[o]) return;
+        b.picked = o;
+        if (o === Number(q.answer_index)) {
+            b.right += 1;
+            if (mistakeHit(it.lecId, it.qi) === 'mastered') b.mastered += 1;
+        } else {
+            mistakeAdd(it.lecId, it.qi);
+        }
+        render();
+    } else if (a === 'bank-next') {
+        const b = state.ui.bank;
+        if (!b || !b.on) return;
+        if (b.i + 1 >= b.order.length) { b.done = true; b.remaining = mistakeItems().length; }
+        else { b.i += 1; b.picked = null; }
+        render();
+    } else if (a === 'bank-close') {
+        state.ui.bank = { on: false, i: 0, picked: null, done: false, order: [], right: 0, mastered: 0, remaining: 0 };
+        render();
+    } else if (a === 'bank-drop') {
+        mistakeDrop(btn.dataset.lec, Number(btn.dataset.q));
+        toast('شيلناها من البنك');
         render();
     } else if (a === 'refresh-summary') {
         refreshLectureSummary(btn.dataset.id);
@@ -4446,6 +4665,8 @@ document.addEventListener('click', async (e) => {
         const qi = Number(btn.dataset.q);
         if (state.ui.answers[qi] !== undefined) return;
         state.ui.answers[qi] = Number(btn.dataset.o);
+        const lq = currentLectureQuestions()[qi];
+        if (lq && Number(btn.dataset.o) !== Number(lq.answer_index)) mistakeAdd(state.route.id, qi);
         render();
     } else if (a === 'goto-slide') {
         const n = btn.dataset.n;
@@ -4723,6 +4944,7 @@ function routeFromHash() {
     if (parts[0] === 'college') return { name: 'college', id: null, tab: 'summary' };
     if (parts[0] === 'exam') return { name: 'exam', id: null, tab: 'summary' };
     if (parts[0] === 'calc') return { name: 'calc', id: null, tab: 'summary' };
+    if (parts[0] === 'bank') return { name: 'bank', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
@@ -4741,6 +4963,7 @@ function boot() {
     loadLectures();
     loadPlan();
     loadSrs();
+    loadMistakes();
     loadCalc();
     state.route = routeFromHash();
     render();
