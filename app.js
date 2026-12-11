@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.32';
+const APP_VERSION = '0.41.33';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -141,7 +141,7 @@ const state = {
     video: { busy: false, pct: 0, stage: '', url: '', err: '' },
     shareConfirm: null,
     shared: { loading: false, items: null, error: '', college: '', year: '', subject: '', editing: false, loadedFor: '', viewed: {} },
-    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', dashPeriod: 'week', bank: { on: false, i: 0, picked: null, done: false, order: [], right: 0, mastered: 0, remaining: 0 }, quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null }, needYear: false, yearAfter: null },
+    ui: { cardIndex: 0, flipped: false, answers: {}, busyId: null, updateReady: false, asking: false, askPrefill: '', search: '', dashPeriod: 'week', mixed: { on: false, i: 0, picked: null, score: 0, done: false, order: [], missed: [] }, bank: { on: false, i: 0, picked: null, done: false, order: [], right: 0, mastered: 0, remaining: 0 }, quiz: { on: false, i: 0, score: 0, picked: null, done: false }, group: { subject: '', loading: false, items: [], i: 0, picked: null, done: false, error: '', score: 0 }, oral: { on: false, i: 0, rec: null, chunks: [], busy: false, result: null }, needYear: false, yearAfter: null },
 };
 
 function loadSettings() {
@@ -222,6 +222,103 @@ function srsAllCards() {
         ((l.data || {}).flashcards || []).forEach((c, i) => out.push({ lec: l.id, title: l.title || 'محاضرة', i, card: c }));
     });
     return out;
+}
+
+function mixedPool() {
+    const out = [];
+    state.lectures.filter((l) => l.status === 'ready').forEach((l) => {
+        ((l.data || {}).questions || []).forEach((q, i) => {
+            if (!q || !String(q.q || '').trim()) return;
+            if (!Array.isArray(q.options) || q.options.length < 2) return;
+            if (!q.options[Number(q.answer_index)]) return;
+            out.push({ lecId: l.id, qi: i, lec: l, q });
+        });
+    });
+    return out;
+}
+
+function mixedShuffle(list) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+}
+
+function viewMixed() {
+    const m = state.ui.mixed || { on: false };
+    const pool = mixedPool();
+    let body;
+    if (m.on && !m.done && m.order.length) {
+        const it = m.order[m.i] || {};
+        const found = lectureQuestion(it.lecId, it.qi);
+        const q = found.q;
+        if (!q) {
+            body = `<div class="card"><p>السؤال ده مش موجود في المحاضرة دلوقتي.</p>
+                <button class="btn" data-action="mixed-next" style="width:100%">اللي بعده</button></div>`;
+        } else {
+            const picked = m.picked;
+            const answered = picked !== null && picked !== undefined;
+            body = `<div class="card">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                    <span class="small muted">سؤال ${m.i + 1} من ${m.order.length}</span>
+                    <span class="small muted">${rich(lecTitle(found.lec))}</span>
+                </div>
+                <div class="bold" dir="${dirOf(q.q)}" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich(q.q)}</div>
+                <div class="col" style="gap:8px">
+                    ${(q.options || []).map((opt, oi) => {
+                        let cls = 'option';
+                        if (answered) {
+                            if (oi === Number(q.answer_index)) cls += ' right';
+                            else if (oi === Number(picked)) cls += ' wrong';
+                        }
+                        return `<button class="${cls}" data-action="mixed-pick" data-o="${oi}" ${answered ? 'disabled' : ''}>
+                            <span class="letter">${['أ', 'ب', 'ج', 'د'][oi] || oi + 1}</span>
+                            <span>${rich(opt)}</span>
+                        </button>`;
+                    }).join('')}
+                </div>
+                ${answered ? `<div class="why" dir="auto" style="margin-top:10px">${rich(q.why || '')}${q.why_ar ? '<div class="small muted" style="margin-top:8px;line-height:1.9">' + rich(q.why_ar) + '</div>' : ''}</div>
+                    <button class="btn" data-action="mixed-next" style="width:100%;margin-top:12px">${m.i + 1 >= m.order.length ? 'شوف النتيجة' : 'اللي بعده'}</button>` : ''}
+            </div>`;
+        }
+    } else if (m.on && m.done) {
+        const total = m.order.length;
+        const pct = total ? Math.round((m.score / total) * 100) : 0;
+        const msg = pct >= 80 ? 'تمام، انت جاهز للمواضيع دي.' : (pct >= 50 ? 'نص ونص. راجع الغلط قبل الامتحان.' : 'لسه محتاج تراجع. ابدأ من الملخصات تاني.');
+        body = `<div class="card sand"><div class="col" style="gap:8px;align-items:center;text-align:center">
+            <span class="small muted">نتيجة الامتحان الشامل</span>
+            <span class="title" style="margin:0">${m.score} من ${total}</span>
+            <span class="small muted">${pct}% · ${msg}</span>
+            ${m.missed.length ? `<button class="btn" data-action="nav" data-to="bank">راجع غلطك في بنك الأخطاء (${m.missed.length})</button>` : ''}
+            <button class="btn ghost" data-action="mixed-start" data-n="10" style="margin-top:6px">امتحان سريع تاني</button>
+        </div></div>
+        ${m.missed.length ? `<div class="card"><h3>اللي غلطت فيه</h3>${m.missed.map((x) => {
+            const f = lectureQuestion(x.lecId, x.qi);
+            if (!f.q) return '';
+            return `<details class="exam-mistake" style="margin:10px 0"><summary dir="${dirOf(f.q.q)}">${rich(f.q.q)}</summary>
+                <div class="small muted" style="margin-top:6px">${rich(lecTitle(f.lec))}</div>
+                <div class="small" style="line-height:1.9;margin-top:6px">الإجابة الصح: ${rich((f.q.options || [])[f.q.answer_index] || '')}</div>
+                ${f.q.why ? `<div class="small muted" style="margin-top:6px;line-height:1.9">${rich(f.q.why)}</div>` : ''}
+            </details>`;
+        }).join('')}</div>` : ''}`;
+    } else if (!pool.length) {
+        body = `<div class="card sand"><p class="bold">مفيش أسئلة كفاية</p>
+            <p class="small muted">لما يبقى عندك محاضرة جاهزة بأسئلة، تقدر تمتحن نفسك في كل حاجة مع بعض.</p>
+            <button class="btn" data-action="nav" data-to="library">روح للمكتبة</button></div>`;
+    } else {
+        const lecCount = state.lectures.filter((l) => l.status === 'ready' && ((l.data || {}).questions || []).length).length;
+        body = `<div class="card sand">
+            <div class="col" style="gap:10px">
+                <span class="bold" style="font-size:15px">امتحان على كل المحاضرات</span>
+                <span class="small muted">${pool.length} سؤال من ${lecCount} محاضرة، بترتيب عشوائي. أي غلطة بتروح على بنك الأخطاء لوحدها.</span>
+                <button class="btn" data-action="mixed-start" data-n="10">${pool.length > 10 ? 'امتحان سريع (10 أسئلة)' : 'ابدأ (' + pool.length + ' سؤال)'}</button>
+                ${pool.length > 10 ? `<button class="btn ghost" data-action="mixed-start" data-n="0">كل الأسئلة (${pool.length})</button>` : ''}
+            </div>
+        </div>`;
+    }
+    return `${topbar('امتحان شامل', 'home')}<div class="screen"><h1 class="title">امتحان شامل</h1>${body}</div>${bottomNav('home')}`;
 }
 
 function viewBank() {
@@ -1551,6 +1648,7 @@ function viewHome() {
     const srsOv = srsOverview();
     const srsChip = (srsOv.due.length || srsOv.fresh.length) ? `<button class="dh-chip" data-action="nav" data-to="review">${srsOv.due.length ? 'مراجعة النهارده · ' + srsOv.due.length : 'ابدأ مراجعة الكروت'}</button>` : '';
     const mk = mistakeStats();
+    const mixedChip = mixedPool().length >= 4 ? '<button class="dh-chip" data-action="nav" data-to="mixed">امتحان شامل</button>' : '';
     const bankChip = `<button class="dh-chip" data-action="nav" data-to="bank">${mk.due.length ? 'غلطك النهارده · ' + mk.due.length : (mk.items.length ? 'بنك الأخطاء · ' + mk.items.length : 'بنك الأخطاء')}</button>`;
     const staleRows = stale.slice(0, 3).map((x) => {
         const days = Math.floor((Date.now() - x.last) / 86400000);
@@ -1620,6 +1718,7 @@ function viewHome() {
             <div class="dh-chips">
                 <button class="dh-chip" data-action="nav" data-to="plan">خطة المذاكرة</button>
                 ${srsChip}
+                ${mixedChip}
                 ${bankChip}
                 <button class="dh-chip" data-action="nav" data-to="calc">حاسبة الفاينل</button>
                 <button class="dh-chip" data-action="nav" data-to="exam">امتحان قديم</button>
@@ -4244,6 +4343,7 @@ function render() {
     else if (r.name === 'exam') html = viewExam();
     else if (r.name === 'calc') html = viewCalc();
     else if (r.name === 'bank') html = viewBank();
+    else if (r.name === 'mixed') html = viewMixed();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
         html = lec ? viewLecture(lec) : viewHome();
@@ -4602,6 +4702,33 @@ document.addEventListener('click', async (e) => {
         if (quiz.i + 1 >= quiz.order.length) quiz.done = true;
         else { quiz.i += 1; quiz.picked = null; }
         render();
+    } else if (a === 'mixed-start') {
+        const pool = mixedPool();
+        if (!pool.length) { toast('مفيش أسئلة في محاضراتك لسه.'); return; }
+        const n = Number(btn.dataset.n) || 0;
+        const picked = mixedShuffle(pool).slice(0, n > 0 ? Math.min(n, pool.length) : pool.length);
+        state.ui.mixed = { on: true, i: 0, picked: null, score: 0, done: false, missed: [], order: picked.map((x) => ({ lecId: x.lecId, qi: x.qi })) };
+        render();
+    } else if (a === 'mixed-pick') {
+        const m = state.ui.mixed;
+        if (!m || !m.on || m.done) return;
+        if (m.picked !== null && m.picked !== undefined) return;
+        const it = m.order[m.i];
+        if (!it) return;
+        const q = lectureQuestion(it.lecId, it.qi).q;
+        if (!q) return;
+        const o = Number(btn.dataset.o);
+        if (!q.options || !q.options[o]) return;
+        m.picked = o;
+        if (o === Number(q.answer_index)) m.score += 1;
+        else { m.missed.push({ lecId: it.lecId, qi: it.qi }); mistakeAdd(it.lecId, it.qi); }
+        render();
+    } else if (a === 'mixed-next') {
+        const m = state.ui.mixed;
+        if (!m || !m.on) return;
+        if (m.i + 1 >= m.order.length) m.done = true;
+        else { m.i += 1; m.picked = null; }
+        render();
     } else if (a === 'bank-start') {
         const onlyLec = btn.dataset.id || '';
         const { items, due } = mistakeStats();
@@ -4945,6 +5072,7 @@ function routeFromHash() {
     if (parts[0] === 'exam') return { name: 'exam', id: null, tab: 'summary' };
     if (parts[0] === 'calc') return { name: 'calc', id: null, tab: 'summary' };
     if (parts[0] === 'bank') return { name: 'bank', id: null, tab: 'summary' };
+    if (parts[0] === 'mixed') return { name: 'mixed', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };
 }
