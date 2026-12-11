@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.39';
+const APP_VERSION = '0.41.40';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -460,20 +460,14 @@ function viewReview() {
             </div>
             ${r.revealed ? `<p class="small muted" style="text-align:center">كانت سهلة ولا محتاجة تراجعها قريب؟</p>
                 <div class="row" style="gap:6px">${[['hard','صعب'],['mid','متوسط'],['easy','سهل']].map(([grade,label]) => `<button class="btn small ghost" style="flex:1" data-action="review-rate" data-g="${grade}">${label}</button>`).join('')}</div>` : ''}
-            <div class="card" style="margin-top:10px">
-                <div class="row" style="justify-content:space-between;align-items:center">
-                    <span class="bold" style="font-size:13.5px">تقدّمك الأسبوع ده</span>
-                    <span class="small muted">آخر ٧ أيام</span>
-                </div>
-                <div class="row" style="gap:8px;margin-top:10px">
-                    <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#0E7C6B">${wk.reviewed}</span><span class="small muted">كارت راجعته</span></span>
-                    <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px">${wk.dueTomorrow}</span><span class="small muted">مستحق بكرة</span></span>
-                    <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px">${wk.fresh}</span><span class="small muted">لسه جديد</span></span>
-                </div>
-                <div class="small muted" style="margin-top:10px;line-height:1.9">${wk.reviewed ? 'كل ما تراجع أكتر، الكارت بيرجع لك بعد وقت أطول.' : 'أول مراجعة لأي كارت بتخليه يرجع لك بكرة — وبعدها بيفضل يبعد.'}</div>
+            <div class="review-week">
+                <span class="rw-h">الأسبوع ده</span>
+                <span class="rw-n"><b>${wk.reviewed}</b> راجعته</span>
+                <span class="rw-n"><b>${wk.dueTomorrow}</b> بكرة</span>
+                <span class="rw-n"><b>${wk.fresh}</b> جديد</span>
             </div>`;
     }
-    return `${topbar('مراجعة متباعدة', 'plan')}<div class="screen"><h1 class="title">مراجعة الكروت</h1>${body}</div>${bottomNav('home')}`;
+    return `${topbar('مراجعة متباعدة', 'plan')}<div class="screen review-screen"><h1 class="title">مراجعة الكروت</h1>${body}</div>${bottomNav('home')}`;
 }
 
 function srsWeekStats() {
@@ -2987,7 +2981,7 @@ function viewLibrary() {
                 ${statusPill(l)}
             </button>`).join('')}
     `).join('');
-    return `${topbar('المكتبة', 'home')}
+    return `${topbar('المكتبة')}
     <div class="screen">
         <h1 class="title">مكتبتك</h1>
         <p class="sub">كل محاضراتك مرتبة بالمادة. دوس على أي محاضرة تفتحها.</p>
@@ -3554,7 +3548,7 @@ function viewSearch() {
             </span>
         </button>`;
     }).join('');
-    return `${topbar('بحث في محاضراتك', 'home')}
+    return `${topbar('بحث في محاضراتك')}
     <div class="screen">
         <input id="searchinput" placeholder="اكتب كلمة… مثلاً sodium channels" value="${esc(q)}" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;background:var(--paper);box-sizing:border-box" />
         ${q ? (hits.length ? `<div class="small muted" style="margin:12px 2px">${hits.length} نتيجة في ${state.lectures.filter((l) => l.status === 'ready').length} محاضرة</div>${list}` : '<div class="empty">مفيش نتائج. جرّب كلمة تانية.</div>')
@@ -3566,7 +3560,7 @@ function viewSearch() {
 function viewSettings() {
     const s = state.settings;
     return `
-    ${topbar('حسابي', 'home')}
+    ${topbar('حسابي')}
     <div class="screen">
         <div class="card">
             <div class="row">

@@ -146,6 +146,15 @@ p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 .flashcard .a { font-size: 14px; line-height: 1.9; }
 .flashcard .flip { color: var(--teal); font-weight: 700; font-size: 12.5px; text-align: center; border-top: 1px solid rgba(20,35,31,.08); padding-top: 12px; }
 .counter { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--ink2); }
+/* شاشة المراجعة: الكارت والتقدم يظبطوا في شاشة واحدة من غير ما يتقطعوا تحت التاب بار */
+.review-screen { padding-bottom: 172px; gap: 10px; }
+.review-screen h1.title { font-size: 19px; margin: 0; }
+.review-screen .flashcard { min-height: 0; padding: 18px; gap: 12px; }
+.review-screen .card { padding: 14px; }
+.review-week { display: flex; align-items: center; gap: 10px; background: var(--sand); border-radius: 12px; padding: 9px 12px; font-size: 12px; color: var(--ink2); }
+.review-week .rw-h { font-weight: 700; color: var(--ink); }
+.review-week .rw-n { white-space: nowrap; }
+.review-week b { color: #0E7C6B; font-size: 13.5px; }
 
 .option {
   display: flex; align-items: center; gap: 12px; padding: 13px; border-radius: 14px; border: 1.5px solid var(--line);
