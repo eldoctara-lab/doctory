@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.33';
+const APP_VERSION = '0.41.34';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -287,13 +287,36 @@ function viewMixed() {
         const total = m.order.length;
         const pct = total ? Math.round((m.score / total) * 100) : 0;
         const msg = pct >= 80 ? 'تمام، انت جاهز للمواضيع دي.' : (pct >= 50 ? 'نص ونص. راجع الغلط قبل الامتحان.' : 'لسه محتاج تراجع. ابدأ من الملخصات تاني.');
+        const byLec = {};
+        m.missed.forEach((x) => { byLec[x.lecId] = (byLec[x.lecId] || 0) + 1; });
+        const weak = Object.keys(byLec).map((lecId) => {
+            const lec = state.lectures.find((l) => l.id === lecId);
+            return { title: lec ? lecTitle(lec) : 'محاضرة', n: byLec[lecId] };
+        }).sort((a, b) => b.n - a.n).slice(0, 3);
+        const weakCard = weak.length ? `<div class="card">
+            <span class="bold" style="font-size:14px">أضعف محاضرات في الامتحان ده</span>
+            <div class="col" style="gap:8px;margin-top:10px">
+                ${weak.map((w) => `<div class="row" style="justify-content:space-between;align-items:center">
+                    <span style="font-size:13.5px">${rich(w.title)}</span>
+                    <span class="small muted">${w.n} غلط</span>
+                </div>`).join('')}
+            </div>
+        </div>` : '';
         body = `<div class="card sand"><div class="col" style="gap:8px;align-items:center;text-align:center">
             <span class="small muted">نتيجة الامتحان الشامل</span>
             <span class="title" style="margin:0">${m.score} من ${total}</span>
             <span class="small muted">${pct}% · ${msg}</span>
-            ${m.missed.length ? `<button class="btn" data-action="nav" data-to="bank">راجع غلطك في بنك الأخطاء (${m.missed.length})</button>` : ''}
-            <button class="btn ghost" data-action="mixed-start" data-n="10" style="margin-top:6px">امتحان سريع تاني</button>
+            <div class="row" style="gap:8px;width:100%;margin-top:6px">
+                <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#0E7C6B">${m.score}</span><span class="small muted">صح</span></span>
+                <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#B4443A">${total - m.score}</span><span class="small muted">غلط</span></span>
+                <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px">${pct}%</span><span class="small muted">النسبة</span></span>
+            </div>
+            <div class="row" style="gap:8px;width:100%;margin-top:6px">
+                ${m.missed.length ? `<button class="btn" data-action="nav" data-to="bank" style="flex:1">راجع غلطك (${m.missed.length})</button>` : ''}
+                <button class="btn ghost" data-action="mixed-start" data-n="10" style="flex:1">امتحان تاني</button>
+            </div>
         </div></div>
+        ${weakCard}
         ${m.missed.length ? `<div class="card"><h3>اللي غلطت فيه</h3>${m.missed.map((x) => {
             const f = lectureQuestion(x.lecId, x.qi);
             if (!f.q) return '';
@@ -326,9 +349,8 @@ function viewBank() {
     const b = state.ui.bank || { on: false };
     let body;
     if (b.on && !b.done && b.order.length) {
-        const it = b.order[b.i] || {};
-        const found = lectureQuestion(it.lecId, it.qi);
-        const q = found.q;
+        const item = mistakeItemByKey(b.order[b.i] || '');
+        const q = item ? item.q : null;
         if (!q) {
             body = `<div class="card"><p>السؤال ده مش موجود في المحاضرة دلوقتي.</p>
                 <button class="btn" data-action="bank-next" style="width:100%">اللي بعده</button></div>`;
@@ -338,7 +360,7 @@ function viewBank() {
             body = `<div class="card">
                 <div class="row" style="justify-content:space-between;margin-bottom:8px">
                     <span class="small muted">سؤال ${b.i + 1} من ${b.order.length}</span>
-                    <span class="small muted">${rich(lecTitle(found.lec))}</span>
+                    <span class="small muted">${rich(lecTitle(item.lec))}</span>
                 </div>
                 <div class="bold" dir="${dirOf(q.q)}" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich(q.q)}</div>
                 <div class="col" style="gap:8px">
@@ -388,7 +410,7 @@ function viewBank() {
                     ${x.q.why ? `<div class="small muted" style="margin-top:6px;line-height:1.9">${rich(x.q.why)}</div>` : ''}
                     <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px">
                         <span class="small muted">غلطت فيها ${Number(x.m.n) || 1} مرة</span>
-                        <button class="ghost-btn" data-action="bank-drop" data-lec="${x.lecId}" data-q="${x.qi}">شيلها من البنك</button>
+                        <button class="ghost-btn" data-action="bank-drop" data-key="${x.key}">شيلها من البنك</button>
                     </div>
                 </details>`).join('')}
             </div>`;
@@ -499,18 +521,76 @@ function mistakeDrop(lecId, qi) {
     if (state.mistakes[k]) { delete state.mistakes[k]; saveMistakes(); }
 }
 
+function examQKey(q) {
+    const t = String((q && q.q) || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    let h = 5381;
+    for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+    return 'exam:' + h.toString(36);
+}
+
+function examMistakeAdd(q, label) {
+    if (!q || !String(q.q || '').trim() || !Array.isArray(q.options)) return;
+    const k = examQKey(q);
+    const cur = state.mistakes[k] || { n: 0, right: 0, first: Date.now() };
+    cur.n = (Number(cur.n) || 0) + 1;
+    cur.right = 0;
+    cur.last = Date.now();
+    cur.due = srsAddDays(todayISO(), 1);
+    cur.snap = {
+        q: String(q.q),
+        options: q.options.slice(),
+        answer_index: Number(q.answer_index),
+        why: String(q.why || ''),
+        label: label || 'امتحان قديم',
+    };
+    state.mistakes[k] = cur;
+    saveMistakes();
+}
+
+function mistakeItemByKey(k) {
+    const m = state.mistakes[k];
+    if (!m) return null;
+    if (k.indexOf('exam:') === 0) {
+        const sn = m.snap;
+        if (!sn || !sn.q || !Array.isArray(sn.options)) return null;
+        return {
+            key: k, lecId: 'exam', qi: -1, m,
+            lec: { id: 'exam', titleAr: sn.label || 'امتحان قديم' },
+            q: { q: sn.q, options: sn.options, answer_index: sn.answer_index, why: sn.why },
+        };
+    }
+    const cut = k.lastIndexOf(':q');
+    if (cut < 1) return null;
+    const lecId = k.slice(0, cut);
+    const qi = Number(k.slice(cut + 2));
+    if (!Number.isFinite(qi)) return null;
+    const { lec, q } = lectureQuestion(lecId, qi);
+    if (!lec || !q) return null;
+    return { key: k, lecId, qi, lec, q, m };
+}
+
+function mistakeHitKey(k) {
+    const cur = state.mistakes[k];
+    if (!cur) return null;
+    const right = (Number(cur.right) || 0) + 1;
+    if (right >= 2) { delete state.mistakes[k]; saveMistakes(); return 'mastered'; }
+    cur.right = right;
+    cur.last = Date.now();
+    cur.due = srsAddDays(todayISO(), 1);
+    state.mistakes[k] = cur;
+    saveMistakes();
+    return 'kept';
+}
+
+function mistakeDropKey(k) {
+    if (state.mistakes[k]) { delete state.mistakes[k]; saveMistakes(); }
+}
+
 function mistakeItems() {
     const out = [];
     Object.keys(state.mistakes).forEach((k) => {
-        const m = state.mistakes[k] || {};
-        const cut = k.lastIndexOf(':q');
-        if (cut < 1) return;
-        const lecId = k.slice(0, cut);
-        const qi = Number(k.slice(cut + 2));
-        if (!Number.isFinite(qi)) return;
-        const { lec, q } = lectureQuestion(lecId, qi);
-        if (!lec || !q) return;
-        out.push({ key: k, lecId, qi, lec, q, m });
+        const item = mistakeItemByKey(k);
+        if (item) out.push(item);
     });
     out.sort((a, b) => {
         const da = String(a.m.due || '');
@@ -519,6 +599,11 @@ function mistakeItems() {
         return (Number(b.m.n) || 0) - (Number(a.m.n) || 0);
     });
     return out;
+}
+
+function examOrLectureMiss(item) {
+    if (item.lecId === 'exam') examMistakeAdd(item.q, item.lec.titleAr || 'امتحان قديم');
+    else mistakeAdd(item.lecId, item.qi);
 }
 
 function mistakeStats() {
@@ -3108,7 +3193,7 @@ async function loadTesseract() {
 
 async function processExam(file) {
     if (!file || state.exam.loading) return;
-    state.exam = { loading: true, error: '', result: null, name: file.name || 'امتحان' };
+    state.exam = { loading: true, error: '', result: null, name: file.name || 'امتحان', picks: {} };
     render();
     try {
         let text = '';
@@ -3133,7 +3218,7 @@ async function processExam(file) {
         text = text.replace(/\s+/g, ' ').trim();
         if (text.length < 100) throw new Error('مقدرتش أقرا نص كفاية من الملف. صوّر الورقة أوضح أو ارفع PDF فيه نص.');
         const out = await callApi('/exam', { text: text.slice(0, 26000) });
-        state.exam = { loading: false, error: '', result: out, name: file.name || 'امتحان' };
+        state.exam = { loading: false, error: '', result: out, name: file.name || 'امتحان', picks: {} };
         render();
         toast('التحليل جاهز');
     } catch (err) {
@@ -3250,9 +3335,13 @@ function examQuestionHeading(question, index) {
 function viewExam() {
     const ex = state.exam;
     const r = ex.result;
-    const repeated = r && r.repeated && r.repeated.length ? `<div class="card">
+    const repeatedItems = (r && Array.isArray(r.repeated)) ? r.repeated.filter((it) => {
+        const t = String((it && it.q) || '').trim();
+        return t.length >= 20 && t.split(/\s+/).length >= 4;
+    }) : [];
+    const repeated = repeatedItems.length ? `<div class="card">
         <span class="bold" style="font-size:14px">أسئلة من الورقة</span>
-        <ol class="sheet-list exam-questions" role="list">${r.repeated.filter((it) => (it.q || '').trim()).map((it, i) => `<li>${examQuestionHeading(it.q, i)}</li>`).join('')}</ol>
+        <ol class="sheet-list exam-questions" role="list">${repeatedItems.map((it, i) => `<li>${examQuestionHeading(it.q, i)}</li>`).join('')}</ol>
     </div>` : '';
     const topics = r && r.topics && r.topics.length ? `<div class="card">
         <span class="bold" style="font-size:14px">المواضيع اللي في الورقة</span>
@@ -3262,11 +3351,36 @@ function viewExam() {
         q && typeof q.q === 'string' && q.q.trim() && Array.isArray(q.options) &&
         q.options.length >= 2 && q.options.every((o) => typeof o === 'string' && o.trim()) &&
         Number.isInteger(Number(q.answer_index)) && q.options[Number(q.answer_index)]);
+    const picks = (ex.picks && typeof ex.picks === 'object') ? ex.picks : {};
+    const answeredN = mockItems.filter((_, i) => picks[i] !== undefined).length;
+    const rightN = mockItems.filter((q, i) => picks[i] !== undefined && Number(picks[i]) === Number(q.answer_index)).length;
     const mock = mockItems.length ? `<div class="card">
-        <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
-        <ol class="sheet-list exam-questions" role="list">${mockItems.map((q, i) => `<li>
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
+            <span class="small muted">${answeredN ? rightN + ' صح من ' + answeredN : mockItems.length + ' سؤال'}</span>
+        </div>
+        <ol class="sheet-list exam-questions" role="list">${mockItems.map((q, i) => {
+            const picked = picks[i];
+            const answered = picked !== undefined;
+            return `<li>
             ${examQuestionHeading(q.q, i)}
-            <ol class="small muted" type="A" dir="${dirOf(q.q)}">${q.options.map((o) => `<li>${rich(o)}</li>`).join('')}</ol><details class="small"><summary>شوف الإجابة</summary><div dir="auto">${rich(q.options[Number(q.answer_index)])}</div>${q.why ? '<p dir="auto">' + rich(q.why) + '</p>' : ''}</details></li>`).join('')}</ol>
+            <div class="col" style="gap:8px;margin:8px 0">
+                ${q.options.map((o, oi) => {
+                    let cls = 'option';
+                    if (answered) {
+                        if (oi === Number(q.answer_index)) cls += ' right';
+                        else if (oi === Number(picked)) cls += ' wrong';
+                    }
+                    return `<button class="${cls}" data-action="exam-pick" data-i="${i}" data-o="${oi}" ${answered ? 'disabled' : ''}>
+                        <span class="letter">${['أ', 'ب', 'ج', 'د'][oi] || oi + 1}</span>
+                        <span>${rich(o)}</span>
+                    </button>`;
+                }).join('')}
+            </div>
+            ${answered ? `<div class="why" dir="auto" style="margin-bottom:10px">${q.why ? rich(q.why) : ''}</div>` : ''}
+        </li>`;
+        }).join('')}</ol>
+        ${answeredN && answeredN === mockItems.length ? `<div class="small muted" style="margin-top:6px">${rightN} من ${mockItems.length} صح. اللي غلطت فيه راح لوحده على بنك الأخطاء.</div>` : ''}
     </div>` : r ? '<div class="card sand">مقدرتش أطلع أسئلة تدريب كاملة من الورقة دي. جرّب نسخة أوضح.</div>' : '';
     return `${topbar('امتحان قديم', 'home')}
     <div class="screen">
@@ -4737,24 +4851,24 @@ document.addEventListener('click', async (e) => {
         const dueSet = {};
         (onlyLec ? pool : due).forEach((x) => { dueSet[x.key] = 1; });
         const ordered = pool.filter((x) => dueSet[x.key]).concat(pool.filter((x) => !dueSet[x.key]));
-        state.ui.bank = { on: true, i: 0, picked: null, done: false, right: 0, mastered: 0, remaining: 0, order: ordered.map((x) => ({ lecId: x.lecId, qi: x.qi })) };
+        state.ui.bank = { on: true, i: 0, picked: null, done: false, right: 0, mastered: 0, remaining: 0, order: ordered.map((x) => x.key) };
         render();
     } else if (a === 'bank-pick') {
         const b = state.ui.bank;
         if (!b || !b.on || b.done) return;
         if (b.picked !== null && b.picked !== undefined) return;
-        const it = b.order[b.i];
-        if (!it) return;
-        const q = lectureQuestion(it.lecId, it.qi).q;
-        if (!q) return;
+        const key = b.order[b.i];
+        const item = mistakeItemByKey(key);
+        if (!item) return;
+        const q = item.q;
         const o = Number(btn.dataset.o);
         if (!q.options || !q.options[o]) return;
         b.picked = o;
         if (o === Number(q.answer_index)) {
             b.right += 1;
-            if (mistakeHit(it.lecId, it.qi) === 'mastered') b.mastered += 1;
+            if (mistakeHitKey(key) === 'mastered') b.mastered += 1;
         } else {
-            mistakeAdd(it.lecId, it.qi);
+            examOrLectureMiss(item);
         }
         render();
     } else if (a === 'bank-next') {
@@ -4767,8 +4881,21 @@ document.addEventListener('click', async (e) => {
         state.ui.bank = { on: false, i: 0, picked: null, done: false, order: [], right: 0, mastered: 0, remaining: 0 };
         render();
     } else if (a === 'bank-drop') {
-        mistakeDrop(btn.dataset.lec, Number(btn.dataset.q));
+        mistakeDropKey(btn.dataset.key || '');
         toast('شيلناها من البنك');
+        render();
+    } else if (a === 'exam-pick') {
+        const r = state.exam.result;
+        const items = (r && Array.isArray(r.mock)) ? r.mock.filter((q) => q && typeof q.q === 'string' && Array.isArray(q.options) && q.options.length >= 2) : [];
+        const i = Number(btn.dataset.i);
+        const q = items[i];
+        if (!q) return;
+        state.exam.picks = (state.exam.picks && typeof state.exam.picks === 'object') ? state.exam.picks : {};
+        if (state.exam.picks[i] !== undefined) return;
+        const o = Number(btn.dataset.o);
+        if (!q.options[o]) return;
+        state.exam.picks[i] = o;
+        if (o !== Number(q.answer_index)) examMistakeAdd(q, 'امتحان قديم');
         render();
     } else if (a === 'refresh-summary') {
         refreshLectureSummary(btn.dataset.id);
