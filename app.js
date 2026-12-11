@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.35';
+const APP_VERSION = '0.41.36';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -4447,6 +4447,14 @@ function render() {
     try { document.body.classList.toggle('warm', !!state.settings.warm); } catch (e) { /* ignore */ }
     try { document.body.classList.toggle('dark-home', state.route && state.route.name === 'home'); } catch (e) { /* ignore */ }
     try { document.body.classList.toggle('lulu-inline', state.route && state.route.name === 'lecture'); } catch (e) { /* ignore */ }
+    try {
+        const qz = state.ui || {};
+        const answering = !!(qz.quiz && qz.quiz.on && !qz.quiz.done)
+            || !!(qz.bank && qz.bank.on && !qz.bank.done)
+            || !!(qz.mixed && qz.mixed.on && !qz.mixed.done)
+            || (state.route && state.route.name === 'exam');
+        document.body.classList.toggle('quiz-mode', answering);
+    } catch (e) { /* ignore */ }
     const r = state.route;
     maybeAutoCollege(r);
     let html = '';
