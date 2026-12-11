@@ -42,9 +42,12 @@ button { cursor: pointer; border: 0; background: none; }
 /* ---------- shell ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; padding: 14px 18px; background: rgba(255,255,255,.92); backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line);
+  gap: 10px; padding: 14px 18px; background: #0B1220; backdrop-filter: blur(8px);
+  border-bottom: 1px solid #1B2740; color: #E8EEF9;
 }
+.topbar .muted { color: #9DB0CE; }
+.topbar .brand { color: #E8EEF9; }
+.topbar .ghost-btn { color: #E8EEF9; background: rgba(255,255,255,.08); border-color: #243352; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
 .brand .mark {
   width: 28px; height: 28px; border-radius: 9px; background: var(--teal); color: #fff;
@@ -327,7 +330,7 @@ body, button, input, textarea, select { font-family: var(--font-ar); }
 /* ---------- وضع مريح للعين ---------- */
 body.warm { --page: #F7F1E7; --sand: #F3EADC; --line: #E6D9C6; --ink: #1E2A25; --ink2: #6A5C4E; background: #F7F1E7; }
 body.warm .card { background: #FFFBF3; }
-body.warm .topbar { background: rgba(255,251,243,.94); }
+body.warm .topbar { background: #0B1220; }
 body.warm .btn.ghost { background: #FFFBF3; }
 body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 .slide-chip { font-size: 11px; padding: 2px 9px; margin: 0 3px; }
@@ -472,6 +475,7 @@ body.dark-home #lulu-wrap { bottom: 132px; }
 body.dark-home #lulu-wrap { display: none; }
 body.lulu-inline #lulu-wrap { display: none; }
 body.quiz-mode #lulu-wrap { display: none; }
+body.toast-on #lulu-wrap { display: none; }
 
 /* شارة عمر المحاضرة في «ماتفتحتش من» — بادج صغير جنب العنوان، مش في دايرة النقط */
 .dh-age { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 999px; background: #3A2A18; color: #F0B36A; font-size: 10.5px; font-weight: 700; line-height: 1.7; white-space: nowrap; vertical-align: middle; }

@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.38';
+const APP_VERSION = '0.41.39';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -112,8 +112,12 @@ function fmtBytes(b) {
 function toast(msg, ms = 3200) {
     $toast.textContent = msg;
     $toast.hidden = false;
+    try { document.body.classList.add('toast-on'); } catch (e) { /* ignore */ }
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { $toast.hidden = true; }, ms);
+    toast._t = setTimeout(() => {
+        $toast.hidden = true;
+        try { document.body.classList.remove('toast-on'); } catch (e) { /* ignore */ }
+    }, ms);
 }
 
 function todayLabel(ts) {
@@ -446,6 +450,7 @@ function viewReview() {
             <button class="btn ghost" data-action="nav" data-to="plan" style="margin-top:${dueMistakes ? '8px' : '0'}">ارجع لخطة المذاكرة</button></div>`;
     } else {
         const x = r.items[r.index];
+        const wk = srsWeekStats();
         body = `<div class="flashcard">
                 <div class="counter"><span>${r.index + 1} من ${r.items.length}</span><span>${srsEntry(x.lec, x.i) ? 'مستحق' : 'جديد'}</span></div>
                 <p class="small muted">${rich(x.title)}${x.lec === 'demo-1' ? ' · مثال تجريبي' : ''}</p>
@@ -454,9 +459,34 @@ function viewReview() {
                 <button class="flip" data-action="review-reveal" aria-expanded="${r.revealed}">${r.revealed ? 'اخفي الإجابة' : 'شوف الإجابة'}</button>
             </div>
             ${r.revealed ? `<p class="small muted" style="text-align:center">كانت سهلة ولا محتاجة تراجعها قريب؟</p>
-                <div class="row" style="gap:6px">${[['hard','صعب'],['mid','متوسط'],['easy','سهل']].map(([grade,label]) => `<button class="btn small ghost" style="flex:1" data-action="review-rate" data-g="${grade}">${label}</button>`).join('')}</div>` : ''}`;
+                <div class="row" style="gap:6px">${[['hard','صعب'],['mid','متوسط'],['easy','سهل']].map(([grade,label]) => `<button class="btn small ghost" style="flex:1" data-action="review-rate" data-g="${grade}">${label}</button>`).join('')}</div>` : ''}
+            <div class="card" style="margin-top:10px">
+                <div class="row" style="justify-content:space-between;align-items:center">
+                    <span class="bold" style="font-size:13.5px">تقدّمك الأسبوع ده</span>
+                    <span class="small muted">آخر ٧ أيام</span>
+                </div>
+                <div class="row" style="gap:8px;margin-top:10px">
+                    <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#0E7C6B">${wk.reviewed}</span><span class="small muted">كارت راجعته</span></span>
+                    <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px">${wk.dueTomorrow}</span><span class="small muted">مستحق بكرة</span></span>
+                    <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px">${wk.fresh}</span><span class="small muted">لسه جديد</span></span>
+                </div>
+                <div class="small muted" style="margin-top:10px;line-height:1.9">${wk.reviewed ? 'كل ما تراجع أكتر، الكارت بيرجع لك بعد وقت أطول.' : 'أول مراجعة لأي كارت بتخليه يرجع لك بكرة — وبعدها بيفضل يبعد.'}</div>
+            </div>`;
     }
     return `${topbar('مراجعة متباعدة', 'plan')}<div class="screen"><h1 class="title">مراجعة الكروت</h1>${body}</div>${bottomNav('home')}`;
+}
+
+function srsWeekStats() {
+    const weekAgo = Date.now() - 7 * 86400000;
+    const tomorrow = srsAddDays(todayISO(), 1);
+    let reviewed = 0;
+    let dueTomorrow = 0;
+    Object.keys(state.srs).forEach((k) => {
+        const e = state.srs[k] || {};
+        if (Number(e.last) >= weekAgo) reviewed += 1;
+        if (e.due === tomorrow) dueTomorrow += 1;
+    });
+    return { reviewed, dueTomorrow, fresh: srsOverview().fresh.length };
 }
 
 function srsOverview() {
@@ -4494,7 +4524,8 @@ function render() {
         const answering = !!(qz.quiz && qz.quiz.on && !qz.quiz.done)
             || !!(qz.bank && qz.bank.on && !qz.bank.done)
             || !!(qz.mixed && qz.mixed.on && !qz.mixed.done)
-            || (state.route && state.route.name === 'exam');
+            || (state.route && state.route.name === 'exam')
+            || (state.route && state.route.name === 'review');
         document.body.classList.toggle('quiz-mode', answering);
     } catch (e) { /* ignore */ }
     const r = state.route;
