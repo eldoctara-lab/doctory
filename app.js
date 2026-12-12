@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.40';
+const APP_VERSION = '0.41.41';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -3058,6 +3058,39 @@ function viewPlan() {
             <span class="btn small ghost">خلّصت</span>
         </button>`).join('');
 
+    const preExam = (left !== null && left >= 0 && left <= 7) ? (() => {
+        const t = todayReview();
+        const mk = mistakeStats();
+        const byLec = {};
+        mk.items.forEach((x) => { byLec[x.lecId] = (byLec[x.lecId] || 0) + 1; });
+        const weak = Object.keys(byLec).map((id) => {
+            const lec = state.lectures.find((l) => l.id === id);
+            return lec ? { id, title: lecTitle(lec), n: byLec[id] } : null;
+        }).filter(Boolean).sort((a, b) => b.n - a.n).slice(0, 3);
+        const when = left === 0 ? 'الامتحان النهارده' : (left === 1 ? 'الامتحان بكرة' : 'فاضل ' + left + ' أيام للامتحان');
+        return `<div class="card pre-exam">
+            <div class="row" style="justify-content:space-between;align-items:center">
+                <span class="bold" style="font-size:14px">${when}</span>
+                <span class="small muted">${t.cardsDue + t.mistakesDue ? 'عندك مستحق' : 'كله متظبط'}</span>
+            </div>
+            <div class="row" style="gap:8px;margin-top:10px">
+                <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#0E7C6B">${t.cardsDue}</span><span class="small muted">كارت مستحق</span></span>
+                <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#B4443A">${t.mistakesDue}</span><span class="small muted">غلط مستحق</span></span>
+                <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px">${t.cardsFresh}</span><span class="small muted">كارت جديد</span></span>
+            </div>
+            ${weak.length ? `<div class="col" style="gap:6px;margin-top:12px">
+                <span class="small muted">أضعف محاضراتك</span>
+                ${weak.map((w) => `<button class="row pre-exam-weak" data-action="open" data-id="${w.id}">
+                    <span style="font-size:13px">${rich(w.title)}</span><span class="small muted">${w.n} غلط</span>
+                </button>`).join('')}
+            </div>` : ''}
+            <div class="row" style="gap:8px;margin-top:12px">
+                <button class="btn" data-action="today-start" style="flex:1">راجع المستحق</button>
+                <button class="btn ghost" data-action="nav" data-to="mixed" style="flex:1">امتحان شامل</button>
+            </div>
+        </div>`;
+    })() : '';
+
     const doneCount = all.length - pending.length;
     const lastDone = all.filter((t) => state.plan.done[t.key]).sort((a, b) => state.plan.done[b.key] - state.plan.done[a.key])[0];
     return `${topbar('خطة المذاكرة', 'home')}
@@ -3077,6 +3110,8 @@ function viewPlan() {
                 ${left === null ? `<span class="small muted">${ep.y && ep.m && ep.d ? 'التاريخ ده مش موجود. راجع اليوم والشهر.' : 'لسه محددتش التاريخ.'}</span>` : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
             </div>
         </div>
+
+        ${preExam}
 
         <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مراجعة متباعدة</span><span class="small muted">${srs.due.length} مستحق · ${srs.fresh.length} لسه ماتراجعش</span></div>
         ${(srs.due.length || srs.fresh.length) ? '<button class="btn" data-action="nav" data-to="review" style="width:100%;margin-bottom:8px">راجع الكروت ورا بعض</button>' : ''}
@@ -4519,7 +4554,8 @@ function render() {
             || !!(qz.bank && qz.bank.on && !qz.bank.done)
             || !!(qz.mixed && qz.mixed.on && !qz.mixed.done)
             || (state.route && state.route.name === 'exam')
-            || (state.route && state.route.name === 'review');
+            || (state.route && state.route.name === 'review')
+            || (state.route && state.route.name === 'plan');
         document.body.classList.toggle('quiz-mode', answering);
     } catch (e) { /* ignore */ }
     const r = state.route;
