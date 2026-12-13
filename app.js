@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.41';
+const APP_VERSION = '0.41.42';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -429,10 +429,62 @@ function viewBank() {
                 <span class="bold" style="font-size:15px">${items.length} سؤال غلطت فيهم</span>
                 <span class="small muted">${due.length ? due.length + ' مستحقين النهارده. ' : ''}بنبدأ بالمستحق، وكل سؤال تحلّه صح مرتين يخرج من البنك.</span>
                 <button class="btn" data-action="bank-start">ذاكر غلطك (${due.length || items.length})</button>
+                <button class="btn ghost" data-action="nav" data-to="cram">اقراها ورقة قبل الامتحان</button>
             </div>
         </div>${list}`;
     }
     return `${topbar('بنك الأخطاء', 'home')}<div class="screen"><h1 class="title">بنك الأخطاء</h1>${body}</div>${bottomNav('home')}`;
+}
+
+function viewCram() {
+    const items = mistakeItems();
+    const left = planDaysLeft();
+    let when = 'ورقة واحدة بكل اللي غلطت فيه، تقراها قبل ما تدخل الامتحان.';
+    if (left !== null && left >= 0) {
+        if (left === 0) when = 'الامتحان النهارده. اقرا الورقة دي مرة أخيرة وادخل.';
+        else if (left === 1) when = 'الامتحان بكرة. اقرا الورقة دي مرة أخيرة وادخل.';
+        else when = 'فاضل ' + daysAr(left) + ' للامتحان. اقرا الورقة دي مرة كل يوم.';
+    }
+    const head = `${topbar('ورقة آخر ليلة', state.ui.cramBack || 'plan')}<div class="screen"><h1 class="title">ورقة آخر ليلة</h1>`;
+    if (!items.length) {
+        const short = left === null || left < 0 ? 'لسه مفيش غلط متسجل.'
+            : left === 0 ? 'الامتحان النهارده.'
+            : left === 1 ? 'الامتحان بكرة.'
+            : 'فاضل ' + daysAr(left) + ' للامتحان.';
+        return `${head}<p class="sub">${short}</p>
+        <div class="card sand"><p class="bold">الورقة فاضية</p>
+            <p class="small muted">الورقة دي بتتكوّن من بنك الأخطاء لوحدها: أي سؤال تغلط فيه بيتحفظ هنا بالإجابة الصح والسبب.</p>
+            <button class="btn" data-action="nav" data-to="review">راجع كروتك</button></div></div>${bottomNav('home')}`;
+    }
+    const groups = {};
+    const order = [];
+    items.forEach((x) => {
+        if (!groups[x.lecId]) { groups[x.lecId] = []; order.push(x.lecId); }
+        groups[x.lecId].push(x);
+    });
+    order.sort((a, b) => groups[b].length - groups[a].length);
+    const list = order.map((lecId) => {
+        const g = groups[lecId];
+        const rows = g.map((x) => {
+            const ans = (x.q.options || [])[Number(x.q.answer_index)] || '';
+            return `<div class="cram-item">
+                <div class="cram-q" dir="${dirOf(x.q.q)}">${rich(x.q.q)}</div>
+                <div class="cram-a" dir="${dirOf(ans)}"><span class="cram-tick">✓</span><span>${rich(ans)}</span></div>
+                ${x.q.why ? `<div class="cram-why" dir="auto">${rich(x.q.why)}</div>` : ''}
+                ${x.q.why_ar ? `<div class="cram-why" dir="rtl">${rich(x.q.why_ar)}</div>` : ''}
+            </div>`;
+        }).join('');
+        return `<div class="card">
+            <div class="row" style="justify-content:space-between;align-items:center">
+                <span class="bold" style="font-size:14px">${rich(lecTitle(g[0].lec))}</span>
+                <span class="small muted">${g.length} نقطة</span>
+            </div>${rows}</div>`;
+    }).join('');
+    return `${head}<p class="sub">${when}</p>
+    <div class="card sand"><div class="row" style="justify-content:space-between;align-items:center">
+        <span class="small muted">${items.length} نقطة في ${order.length} محاضرة</span>
+        <button class="ghost-btn" data-action="nav" data-to="bank">بنك الأخطاء</button>
+    </div></div>${list}</div>${bottomNav('home')}`;
 }
 
 function viewReview() {
@@ -3088,6 +3140,7 @@ function viewPlan() {
                 <button class="btn" data-action="today-start" style="flex:1">راجع المستحق</button>
                 <button class="btn ghost" data-action="nav" data-to="mixed" style="flex:1">امتحان شامل</button>
             </div>
+            <button class="cram-link" data-action="nav" data-to="cram">ورقة آخر ليلة · ${mistakeItems().length} نقطة ←</button>
         </div>`;
     })() : '';
 
@@ -4555,7 +4608,8 @@ function render() {
             || !!(qz.mixed && qz.mixed.on && !qz.mixed.done)
             || (state.route && state.route.name === 'exam')
             || (state.route && state.route.name === 'review')
-            || (state.route && state.route.name === 'plan');
+            || (state.route && state.route.name === 'plan')
+            || (state.route && state.route.name === 'cram');
         document.body.classList.toggle('quiz-mode', answering);
     } catch (e) { /* ignore */ }
     const r = state.route;
@@ -4572,6 +4626,7 @@ function render() {
     else if (r.name === 'exam') html = viewExam();
     else if (r.name === 'calc') html = viewCalc();
     else if (r.name === 'bank') html = viewBank();
+    else if (r.name === 'cram') html = viewCram();
     else if (r.name === 'mixed') html = viewMixed();
     else if (r.name === 'lecture') {
         const lec = state.lectures.find((l) => l.id === r.id);
@@ -4640,6 +4695,7 @@ document.addEventListener('click', async (e) => {
     if (a === 'nav') {
         const to = btn.dataset.to;
         if (to === 'review') state.review = null;
+        if (to === 'cram') state.ui.cramBack = state.route && state.route.name === 'bank' ? 'bank' : 'plan';
         if (to === 'home') { state.route = { name: 'home', id: null, tab: 'summary' }; location.hash = '#/'; }
         else { state.route = { name: to, id: null, tab: 'summary' }; location.hash = '#/' + to; }
         render();
@@ -5311,6 +5367,7 @@ function routeFromHash() {
     if (parts[0] === 'exam') return { name: 'exam', id: null, tab: 'summary' };
     if (parts[0] === 'calc') return { name: 'calc', id: null, tab: 'summary' };
     if (parts[0] === 'bank') return { name: 'bank', id: null, tab: 'summary' };
+    if (parts[0] === 'cram') return { name: 'cram', id: null, tab: 'summary' };
     if (parts[0] === 'mixed') return { name: 'mixed', id: null, tab: 'summary' };
     if (parts[0] === 'record') return { name: 'record', id: null, tab: 'summary' };
     return { name: 'home', id: null, tab: 'summary' };

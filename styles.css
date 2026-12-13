@@ -501,3 +501,16 @@ body.toast-on #lulu-wrap { display: none; }
 .year-sheet .bold { color: #12202F; }
 .year-sheet .small, .year-sheet .muted { color: #5A6472; }
 .year-sheet .btn { color: #12202F; }
+
+/* ورقة آخر ليلة */
+.cram-link {
+  display: block; width: 100%; margin-top: 10px; padding: 9px 0 2px;
+  background: none; border: 0; font-family: inherit; font-size: 12.5px; font-weight: 600;
+  color: #0E7C6B; text-align: center; cursor: pointer;
+}
+.cram-item { padding: 11px 0; border-top: 1px solid var(--line2); }
+.cram-item:first-of-type { border-top: 0; padding-top: 4px; }
+.cram-q { font-size: 14px; line-height: 1.85; font-weight: 600; color: var(--ink); }
+.cram-a { display: flex; gap: 6px; align-items: baseline; margin-top: 6px; font-size: 13.5px; line-height: 1.8; color: #0E7C6B; }
+.cram-tick { font-weight: 700; }
+.cram-why { margin-top: 6px; font-size: 12.5px; line-height: 1.85; color: var(--ink2); }
