@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.42';
+const APP_VERSION = '0.41.43';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -92,7 +92,8 @@ function rich(text) {
         last = m.index + raw.length;
     }
     out += esc(s.slice(last));
-    return out;
+    // «الـ» لازم تفضل ملزوقة بالكلمة اللي بعدها، مش تنزل لوحدها آخر السطر
+    return out.replace(/\u0627\u0644\u0640 /g, '\u0627\u0644\u0640\u00A0');
 }
 
 function fmtClock(sec) {
@@ -446,43 +447,51 @@ function viewCram() {
         else when = 'فاضل ' + daysAr(left) + ' للامتحان. اقرا الورقة دي مرة كل يوم.';
     }
     const head = `${topbar('ورقة آخر ليلة', state.ui.cramBack || 'plan')}<div class="screen"><h1 class="title">ورقة آخر ليلة</h1>`;
-    if (!items.length) {
-        const short = left === null || left < 0 ? 'لسه مفيش غلط متسجل.'
+    const counts = {};
+    items.forEach((x) => { counts[x.lecId] = (counts[x.lecId] || 0) + 1; });
+    const lecs = readyLectures().filter((l) => l.data && (((l.data.key_points || []).length) || counts[l.id]));
+    lecs.sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+    if (!lecs.length) {
+        const short = left === null || left < 0 ? 'لسه مفيش حاجة تراجعها.'
             : left === 0 ? 'الامتحان النهارده.'
             : left === 1 ? 'الامتحان بكرة.'
             : 'فاضل ' + daysAr(left) + ' للامتحان.';
         return `${head}<p class="sub">${short}</p>
         <div class="card sand"><p class="bold">الورقة فاضية</p>
-            <p class="small muted">الورقة دي بتتكوّن من بنك الأخطاء لوحدها: أي سؤال تغلط فيه بيتحفظ هنا بالإجابة الصح والسبب.</p>
-            <button class="btn" data-action="nav" data-to="review">راجع كروتك</button></div></div>${bottomNav('home')}`;
+            <p class="small muted">الورقة دي بتتكوّن لوحدها: نقاط كل محاضرة جاهزة، وكل سؤال تغلط فيه بيتحفظ هنا بالإجابة الصح والسبب.</p>
+            <button class="btn" data-action="nav" data-to="library">روح للمكتبة</button></div></div>${bottomNav('home')}`;
     }
     const groups = {};
-    const order = [];
-    items.forEach((x) => {
-        if (!groups[x.lecId]) { groups[x.lecId] = []; order.push(x.lecId); }
-        groups[x.lecId].push(x);
-    });
-    order.sort((a, b) => groups[b].length - groups[a].length);
-    const list = order.map((lecId) => {
-        const g = groups[lecId];
+    items.forEach((x) => { if (!groups[x.lecId]) groups[x.lecId] = []; groups[x.lecId].push(x); });
+    const list = lecs.map((l) => {
+        const g = groups[l.id] || [];
+        const pts = l.data.key_points || [];
         const rows = g.map((x) => {
             const ans = (x.q.options || [])[Number(x.q.answer_index)] || '';
             return `<div class="cram-item">
                 <div class="cram-q" dir="${dirOf(x.q.q)}">${rich(x.q.q)}</div>
-                <div class="cram-a" dir="${dirOf(ans)}"><span class="cram-tick">✓</span><span>${rich(ans)}</span></div>
+                <div class="cram-a"><span class="cram-tick">✓</span><span>${rich(ans)}</span></div>
                 ${x.q.why ? `<div class="cram-why" dir="auto">${rich(x.q.why)}</div>` : ''}
                 ${x.q.why_ar ? `<div class="cram-why" dir="rtl">${rich(x.q.why_ar)}</div>` : ''}
             </div>`;
         }).join('');
+        const ptRows = pts.map((p) => `<div class="cram-pt">
+            <b dir="${dirOf(stripArGloss(p.term))}">${rich(stripArGloss(p.term))}</b>
+            <span dir="${dirOf(stripArGloss(p.explanation))}">${rich(stripArGloss(p.explanation))}</span>
+            ${p.ar ? `<span class="cram-pt-ar" dir="rtl">${rich(p.ar)}</span>` : ''}
+        </div>`).join('');
         return `<div class="card">
-            <div class="row" style="justify-content:space-between;align-items:center">
-                <span class="bold" style="font-size:14px">${rich(lecTitle(g[0].lec))}</span>
-                <span class="small muted">${g.length} نقطة</span>
-            </div>${rows}</div>`;
+            <button class="cram-head" data-action="open" data-id="${esc(l.id)}">
+                <span class="cram-title">${rich(lecTitle(l))}</span>
+                <span class="small muted">${g.length ? g.length + ' غلط' : ''} ›</span>
+            </button>
+            ${rows}
+            ${pts.length ? `<details class="cram-points"><summary>أهم النقط (${pts.length})</summary>${ptRows}</details>` : ''}
+        </div>`;
     }).join('');
     return `${head}<p class="sub">${when}</p>
     <div class="card sand"><div class="row" style="justify-content:space-between;align-items:center">
-        <span class="small muted">${items.length} نقطة في ${order.length} محاضرة</span>
+        <span class="small muted">${items.length} غلط · ${lecs.length} محاضرة</span>
         <button class="ghost-btn" data-action="nav" data-to="bank">بنك الأخطاء</button>
     </div></div>${list}</div>${bottomNav('home')}`;
 }
@@ -1857,6 +1866,9 @@ function viewHome() {
     const mk = mistakeStats();
     const mixedChip = mixedPool().length >= 4 ? '<button class="dh-chip" data-action="nav" data-to="mixed">امتحان شامل</button>' : '';
     const bankChip = `<button class="dh-chip" data-action="nav" data-to="bank">${mk.items.length ? 'بنك الأخطاء · ' + mk.items.length : 'بنك الأخطاء'}</button>`;
+    const daysToExam = planDaysLeft();
+    const cramChip = (mk.items.length && daysToExam !== null && daysToExam >= 0 && daysToExam <= 3)
+        ? '<button class="dh-chip" data-action="nav" data-to="cram">ورقة آخر ليلة</button>' : '';
     const staleRows = stale.slice(0, 3).map((x) => {
         const days = Math.floor((Date.now() - x.last) / 86400000);
         return `
@@ -1925,6 +1937,7 @@ function viewHome() {
             <div class="dh-chips">
                 <button class="dh-chip" data-action="nav" data-to="plan">خطة المذاكرة</button>
                 ${srsChip}
+                ${cramChip}
                 ${mixedChip}
                 ${bankChip}
                 <button class="dh-chip" data-action="nav" data-to="calc">حاسبة الفاينل</button>
