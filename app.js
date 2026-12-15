@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.43';
+const APP_VERSION = '0.41.44';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -481,10 +481,13 @@ function viewCram() {
             ${p.ar ? `<span class="cram-pt-ar" dir="rtl">${rich(p.ar)}</span>` : ''}
         </div>`).join('');
         return `<div class="card">
-            <button class="cram-head" data-action="open" data-id="${esc(l.id)}">
-                <span class="cram-title">${rich(lecTitle(l))}</span>
-                <span class="small muted">${g.length ? g.length + ' غلط' : ''} ›</span>
-            </button>
+            <div class="cram-head">
+                <button class="cram-title-btn" data-action="open" data-id="${esc(l.id)}">
+                    <span class="cram-title">${rich(lecTitle(l))}</span>
+                    <span class="small muted">${g.length ? g.length + ' غلط' : ''} ›</span>
+                </button>
+                <button class="cram-test" data-action="open-at" data-id="${esc(l.id)}" data-tab="questions">اختبرني</button>
+            </div>
             ${rows}
             ${pts.length ? `<details class="cram-points"><summary>أهم النقط (${pts.length})</summary>${ptRows}</details>` : ''}
         </div>`;
@@ -2903,7 +2906,7 @@ function viewLecture(lec) {
     }
 
     return `
-    ${topbar('', 'home')}
+    ${topbar(lec.subject || 'المحاضرة', 'home')}
     <div class="screen">
         <div class="lecture-head">
             <h2>${rich(lecTitle(lec))}</h2>
