@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.44';
+const APP_VERSION = '0.41.45';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -220,6 +220,9 @@ function srsRate(lecId, i, grade) {
     if (grade === 'hard') { iv = 1; n = 0; }
     else if (grade === 'mid') { iv = cur.n === 0 ? 2 : Math.max(2, Math.round((cur.iv || 2) * 1.8)); n = cur.n + 1; }
     else { iv = cur.n === 0 ? 4 : Math.max(3, Math.round((cur.iv || 4) * 2.5)); n = cur.n + 1; }
+    // قبل الامتحان مفيش فايدة من فاصل أطول من الأيام الباقية: الكارت لازم يرجع قبل الامتحان
+    const left = planDaysLeft();
+    if (left !== null && left >= 0 && iv > left) iv = Math.max(1, left);
     state.srs[k] = { iv, n, due: srsAddDays(todayISO(), iv), last: Date.now() };
     saveSrs();
     return state.srs[k];
@@ -504,8 +507,13 @@ function viewReview() {
     let body;
     if (!r) {
         const { due, fresh } = srsOverview();
+        const dLeft = planDaysLeft();
+        const examNote = (dLeft !== null && dLeft >= 0 && dLeft <= 2)
+            ? `<p class="small" style="color:#0E7C6B;margin:4px 0 8px">${dLeft === 0 ? 'الامتحان النهارده' : 'الامتحان بكرة'} — الكروت هتتراجع كل يوم لحد الامتحان.</p>`
+            : '';
         body = `<div class="card sand"><p>${due.length} مستحق · ${fresh.length} جديد</p>
             <p class="small muted">هنبدأ بالكروت المستحقة، وبعدها نكمّل لحد 10 كروت لو فيه جديد.</p>
+            ${examNote}
             ${(due.length || fresh.length) ? '<button class="btn" data-action="review-start">ابدأ المراجعة</button>' : '<div class="small muted">مفيش كروت مستحقة أو جديدة دلوقتي. تقدر تراجع أي محاضرة من المكتبة.</div>'}</div>`;
     } else if (r.index >= r.items.length) {
         const dueMistakes = mistakeStats().due.length;
@@ -3160,6 +3168,17 @@ function viewPlan() {
         </div>`;
     })() : '';
 
+    const postExam = (left !== null && left < 0) ? `<div class="card sand">
+        <div class="col" style="gap:8px">
+            <span class="bold" style="font-size:14px">الامتحان ده خلص</span>
+            <span class="small muted">حط تاريخ الامتحان الجاي فوق، والخطة هتتوزّع لوحدها على الأيام الباقية. غلطك في بنك الأخطاء مستني منك.</span>
+            <div class="row" style="gap:8px">
+                <button class="btn ghost" data-action="nav" data-to="bank" style="flex:1">بنك الأخطاء</button>
+                <button class="btn ghost" data-action="plan-reset" style="flex:1">صفّي الخطة</button>
+            </div>
+        </div>
+    </div>` : '';
+
     const doneCount = all.length - pending.length;
     const lastDone = all.filter((t) => state.plan.done[t.key]).sort((a, b) => state.plan.done[b.key] - state.plan.done[a.key])[0];
     return `${topbar('خطة المذاكرة', 'home')}
@@ -3181,6 +3200,7 @@ function viewPlan() {
         </div>
 
         ${preExam}
+        ${postExam}
 
         <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مراجعة متباعدة</span><span class="small muted">${srs.due.length} مستحق · ${srs.fresh.length} لسه ماتراجعش</span></div>
         ${(srs.due.length || srs.fresh.length) ? '<button class="btn" data-action="nav" data-to="review" style="width:100%;margin-bottom:8px">راجع الكروت ورا بعض</button>' : ''}
@@ -4714,6 +4734,11 @@ document.addEventListener('click', async (e) => {
         if (to === 'cram') state.ui.cramBack = state.route && state.route.name === 'bank' ? 'bank' : 'plan';
         if (to === 'home') { state.route = { name: 'home', id: null, tab: 'summary' }; location.hash = '#/'; }
         else { state.route = { name: to, id: null, tab: 'summary' }; location.hash = '#/' + to; }
+        render();
+    } else if (a === 'plan-reset') {
+        state.plan.done = {};
+        savePlan();
+        toast('الخطة اتصفّرت');
         render();
     } else if (a === 'ad-close') {
         state.ad = { busy: false, nonce: '', left: 0, error: '' };
