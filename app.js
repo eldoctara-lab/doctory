@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.45';
+const APP_VERSION = '0.41.46';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -236,6 +236,15 @@ function srsAllCards() {
     return out;
 }
 
+function weakLectureIds() {
+    const byLec = {};
+    mistakeStats().items.forEach((x) => { byLec[x.lecId] = (byLec[x.lecId] || 0) + 1; });
+    return Object.keys(byLec)
+        .filter((id) => state.lectures.some((l) => l.id === id && l.status === 'ready'))
+        .sort((a, b) => byLec[b] - byLec[a])
+        .slice(0, 5);
+}
+
 function mixedPool() {
     const out = [];
     state.lectures.filter((l) => l.status === 'ready').forEach((l) => {
@@ -261,6 +270,8 @@ function mixedShuffle(list) {
 function viewMixed() {
     const m = state.ui.mixed || { on: false };
     const pool = mixedPool();
+    const weakIds = weakLectureIds();
+    const weakPool = weakIds.length ? pool.filter((x) => weakIds.includes(x.lecId)) : [];
     let body;
     if (m.on && !m.done && m.order.length) {
         const it = m.order[m.i] || {};
@@ -315,7 +326,7 @@ function viewMixed() {
             </div>
         </div>` : '';
         body = `<div class="card sand"><div class="col" style="gap:8px;align-items:center;text-align:center">
-            <span class="small muted">نتيجة الامتحان الشامل</span>
+            <span class="small muted">${m.weak ? 'نتيجة امتحان أضعف محاضراتك' : 'نتيجة الامتحان الشامل'}</span>
             <span class="title" style="margin:0">${m.score} من ${total}</span>
             <span class="small muted">${pct}% · ${msg}</span>
             <div class="row" style="gap:8px;width:100%;margin-top:6px">
@@ -325,7 +336,7 @@ function viewMixed() {
             </div>
             <div class="row" style="gap:8px;width:100%;margin-top:6px">
                 ${m.missed.length ? `<button class="btn" data-action="nav" data-to="bank" style="flex:1">راجع غلطك (${m.missed.length})</button>` : ''}
-                <button class="btn ghost" data-action="mixed-start" data-n="10" style="flex:1">امتحان تاني</button>
+                <button class="btn ghost" data-action="mixed-start" data-n="10"${m.weak ? ' data-mode="weak"' : ''} style="flex:1">امتحان تاني</button>
             </div>
         </div></div>
         ${weakCard}
@@ -350,6 +361,7 @@ function viewMixed() {
                 <span class="small muted">${pool.length} سؤال من ${lecCount} محاضرة، بترتيب عشوائي. أي غلطة بتروح على بنك الأخطاء لوحدها.</span>
                 <button class="btn" data-action="mixed-start" data-n="10">${pool.length > 10 ? 'امتحان سريع (10 أسئلة)' : 'ابدأ (' + pool.length + ' سؤال)'}</button>
                 ${pool.length > 10 ? `<button class="btn ghost" data-action="mixed-start" data-n="0">كل الأسئلة (${pool.length})</button>` : ''}
+                ${weakPool.length >= 4 ? `<button class="btn ghost" data-action="mixed-start" data-n="10" data-mode="weak">امتحان على أضعف محاضراتك (${qCountAr(Math.min(10, weakPool.length))})</button>` : ''}
             </div>
         </div>`;
     }
@@ -778,6 +790,13 @@ function daysAr(n) {
     if (n === 2) return 'يومين';
     if (n >= 3 && n <= 10) return n + ' أيام';
     return n + ' يوم';
+}
+
+function qCountAr(n) {
+    if (n === 1) return 'سؤال واحد';
+    if (n === 2) return 'سؤالين';
+    if (n >= 3 && n <= 10) return n + ' أسئلة';
+    return n + ' سؤال';
 }
 
 function lecCountAr(n) {
@@ -5029,11 +5048,14 @@ document.addEventListener('click', async (e) => {
         else { quiz.i += 1; quiz.picked = null; }
         render();
     } else if (a === 'mixed-start') {
-        const pool = mixedPool();
+        const weak = btn.dataset.mode === 'weak';
+        const ids = weak ? weakLectureIds() : [];
+        const all = mixedPool();
+        const pool = weak ? all.filter((x) => ids.includes(x.lecId)) : all;
         if (!pool.length) { toast('مفيش أسئلة في محاضراتك لسه.'); return; }
         const n = Number(btn.dataset.n) || 0;
         const picked = mixedShuffle(pool).slice(0, n > 0 ? Math.min(n, pool.length) : pool.length);
-        state.ui.mixed = { on: true, i: 0, picked: null, score: 0, done: false, missed: [], order: picked.map((x) => ({ lecId: x.lecId, qi: x.qi })) };
+        state.ui.mixed = { on: true, i: 0, picked: null, score: 0, done: false, missed: [], weak, order: picked.map((x) => ({ lecId: x.lecId, qi: x.qi })) };
         render();
     } else if (a === 'mixed-pick') {
         const m = state.ui.mixed;
