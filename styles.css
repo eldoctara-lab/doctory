@@ -67,7 +67,7 @@ button { cursor: pointer; border: 0; background: none; }
 }
 .screen { flex: 1; padding: 16px 18px 150px; display: flex; flex-direction: column; gap: 12px; }
 
-h1.title { font-size: 21px; font-weight: 700; letter-spacing: -.3px; margin: 4px 0 0; }
+h1.title { font-size: 21px; font-weight: 700; letter-spacing: normal; margin: 4px 0 0; }
 p.sub { margin: -4px 0 2px; color: var(--ink2); font-size: 12.5px; }
 
 .card {
@@ -392,7 +392,9 @@ body.warm .transcript { font-size: 13.5px; line-height: 2.05; }
 .tr-head{font-weight:700;font-size:12.5px;color:var(--teal);margin-bottom:6px;letter-spacing:.2px}
 
 /* عناوين الإنجليزي بخط سيرِف زي عيّنة محمد، والعربي بيرجع لخط الإيد */
-h1.title, h2, .paper-title { font-family: 'Playfair Display', var(--font-hand); }
+/* عناوين الشاشات بالعربي بخط واضح؛ خط الرقعة بيدغم الحروف في الأحجام الصغيرة، فبقى للورقة المطبوعة بس */
+h1.title, h2 { font-family: var(--font-ar); font-weight: 700; letter-spacing: normal; }
+.paper-title { font-family: 'Playfair Display', var(--font-hand); }
 
 .chip {
     border: 1px solid var(--line);
