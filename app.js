@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.49';
+const APP_VERSION = '0.41.50';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -329,7 +329,7 @@ function viewMixed() {
             <div class="col" style="gap:8px;margin-top:10px">
                 ${weak.map((w) => `<div class="row" style="justify-content:space-between;align-items:center">
                     <span style="font-size:13.5px">${rich(w.title)}</span>
-                    <span class="small muted">${w.n} غلط</span>
+                    <span class="small muted">${nAr(w.n, 'miss')}</span>
                 </div>`).join('')}
             </div>
         </div>` : '';
@@ -337,7 +337,7 @@ function viewMixed() {
             <span class="small muted">${m.weak ? 'نتيجة امتحان أضعف محاضراتك' : 'نتيجة الامتحان الشامل'}</span>
             <span class="title" style="margin:0">${m.score} من ${total}</span>
             <span class="small muted">${pct}% · ${msg}</span>
-            ${m.elapsedMs ? `<span class="small muted">الوقت ${fmtElapsed(m.elapsedMs)} · ${Math.round(m.elapsedMs / 1000 / Math.max(1, total))} ثانية للسؤال في المتوسط</span>` : ''}
+            ${m.elapsedMs ? `<span class="small muted">الوقت ${fmtElapsed(m.elapsedMs)} · ${nAr(Math.round(m.elapsedMs / 1000 / Math.max(1, total)), 'sec')} للسؤال في المتوسط</span>` : ''}
             <div class="row" style="gap:8px;width:100%;margin-top:6px">
                 <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#0E7C6B">${m.score}</span><span class="small muted">صح</span></span>
                 <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#B4443A">${total - m.score}</span><span class="small muted">غلط</span></span>
@@ -367,7 +367,7 @@ function viewMixed() {
         body = `<div class="card sand">
             <div class="col" style="gap:10px">
                 <span class="bold" style="font-size:15px">امتحان على كل المحاضرات</span>
-                <span class="small muted">${pool.length} سؤال من ${lecCount} محاضرة، بترتيب عشوائي. أي غلطة بتروح على بنك الأخطاء لوحدها.</span>
+                <span class="small muted">${nAr(pool.length, 'q')} من ${nAr(lecCount, 'lec')}، بترتيب عشوائي. أي غلطة بتروح على بنك الأخطاء لوحدها.</span>
                 <button class="btn" data-action="mixed-start" data-n="10">${pool.length > 10 ? 'امتحان سريع (10 أسئلة)' : 'ابدأ (' + qCountAr(pool.length) + ')'}</button>
                 ${pool.length > 10 ? `<button class="btn ghost" data-action="mixed-start" data-n="0">كل الأسئلة (${pool.length})</button>` : ''}
                 ${weakPool.length >= 4 ? `<button class="btn ghost" data-action="mixed-start" data-n="10" data-mode="weak">امتحان على أضعف محاضراتك (${qCountAr(Math.min(10, weakPool.length))})</button>` : ''}
@@ -417,7 +417,7 @@ function viewBank() {
         body = `<div class="card sand"><div class="col" style="gap:8px;align-items:center;text-align:center">
             <span class="small muted">خلصت مراجعة غلطك</span>
             <span class="title" style="margin:0">${b.right} صح من ${b.order.length}</span>
-            <span class="small muted">${b.mastered ? b.mastered + ' سؤال اتقنتهم وخرجوا من البنك. ' : ''}${b.remaining ? 'فاضل ' + b.remaining + ' في البنك — محتاجين مرة كمان صح عشان يخرجوا.' : 'البنك فضي دلوقتي.'}</span>
+            <span class="small muted">${b.mastered ? 'خلّصت ' + nAr(b.mastered, 'q') + ' من البنك. ' : ''}${b.remaining ? 'فاضل ' + b.remaining + ' في البنك — محتاجين مرة كمان صح عشان يخرجوا.' : 'البنك فضي دلوقتي.'}</span>
             ${todayReview().cardsDue ? `<button class="btn" data-action="today-start" style="margin-top:6px">راجع كروتك (${todayReview().cardsDue})</button>` : ''}
             <button class="btn ghost" data-action="bank-close" style="margin-top:6px">تمام</button>
         </div></div>`;
@@ -443,7 +443,7 @@ function viewBank() {
                     <div class="small" style="line-height:1.9;margin-top:8px">الإجابة الصح: ${rich((x.q.options || [])[x.q.answer_index] || '')}</div>
                     ${x.q.why ? `<div class="small muted" style="margin-top:6px;line-height:1.9">${rich(x.q.why)}</div>` : ''}
                     <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px">
-                        <span class="small muted">غلطت فيها ${Number(x.m.n) || 1} مرة</span>
+                        <span class="small muted">غلطت فيها ${nAr(Number(x.m.n) || 1, 'time')}</span>
                         <button class="ghost-btn" data-action="bank-drop" data-key="${x.key}">شيلها من البنك</button>
                     </div>
                 </details>`).join('')}
@@ -451,8 +451,8 @@ function viewBank() {
         }).join('');
         body = `<div class="card sand">
             <div class="col" style="gap:10px">
-                <span class="bold" style="font-size:15px">${items.length} سؤال غلطت فيهم</span>
-                <span class="small muted">${due.length ? due.length + ' مستحقين النهارده. ' : ''}بنبدأ بالمستحق، وكل سؤال تحلّه صح مرتين يخرج من البنك.</span>
+                <span class="bold" style="font-size:15px">${nAr(items.length, 'q')} في بنك الأخطاء</span>
+                <span class="small muted">${due.length ? 'مستحق النهارده: ' + nAr(due.length, 'card') + '. ' : ''}بنبدأ بالمستحق، وكل سؤال تحلّه صح مرتين يخرج من البنك.</span>
                 <button class="btn" data-action="bank-start">ذاكر غلطك (${due.length || items.length})</button>
                 <button class="btn ghost" data-action="nav" data-to="cram">اقراها ورقة قبل الامتحان</button>
             </div>
@@ -508,7 +508,7 @@ function viewCram() {
             <div class="cram-head">
                 <button class="cram-title-btn" data-action="open" data-id="${esc(l.id)}">
                     <span class="cram-title">${rich(lecTitle(l))}</span>
-                    <span class="small muted">${g.length ? g.length + ' غلط' : ''} ›</span>
+                    <span class="small muted">${g.length ? nAr(g.length, 'miss') : ''} ›</span>
                 </button>
                 <button class="cram-test" data-action="open-at" data-id="${esc(l.id)}" data-tab="questions">اختبرني</button>
             </div>
@@ -518,7 +518,7 @@ function viewCram() {
     }).join('');
     return `${head}<p class="sub">${when}</p>
     <div class="card sand"><div class="row" style="justify-content:space-between;align-items:center">
-        <span class="small muted">${items.length} غلط · ${lecs.length} محاضرة</span>
+        <span class="small muted">${nAr(items.length, 'miss')} · ${nAr(lecs.length, 'lec')}</span>
         <button class="ghost-btn" data-action="nav" data-to="bank">بنك الأخطاء</button>
     </div></div>${list}</div>${bottomNav('home')}`;
 }
@@ -532,13 +532,13 @@ function viewReview() {
         const examNote = (dLeft !== null && dLeft >= 0 && dLeft <= 2)
             ? `<p class="small" style="color:#0E7C6B;margin:4px 0 8px">${dLeft === 0 ? 'الامتحان النهارده' : 'الامتحان بكرة'} — الكروت هتتراجع كل يوم لحد الامتحان.</p>`
             : '';
-        body = `<div class="card sand"><p>${due.length} مستحق · ${fresh.length} جديد</p>
+        body = `<div class="card sand"><p>${nAr(due.length, 'card')} مستحق · ${nAr(fresh.length, 'card')} لسه ماتراجعش</p>
             <p class="small muted">هنبدأ بالكروت المستحقة، وبعدها نكمّل لحد 10 كروت لو فيه جديد.</p>
             ${examNote}
             ${(due.length || fresh.length) ? '<button class="btn" data-action="review-start">ابدأ المراجعة</button>' : '<div class="small muted">مفيش كروت مستحقة أو جديدة دلوقتي. تقدر تراجع أي محاضرة من المكتبة.</div>'}</div>`;
     } else if (r.index >= r.items.length) {
         const dueMistakes = mistakeStats().due.length;
-        body = `<div class="card sand"><strong>خلصت المراجعة</strong><p role="status">راجعت ${r.index} من ${r.items.length} كارت.</p>
+        body = `<div class="card sand"><strong>خلصت المراجعة</strong><p role="status">راجعت ${r.index} من ${nAr(r.items.length, 'card')}.</p>
             ${dueMistakes ? `<button class="btn" data-action="bank-start" style="width:100%">كمّل في غلطك (${dueMistakes})</button>` : ''}
             <button class="btn ghost" data-action="nav" data-to="plan" style="margin-top:${dueMistakes ? '8px' : '0'}">ارجع لخطة المذاكرة</button></div>`;
     } else {
@@ -801,19 +801,34 @@ function daysAr(n) {
     return n + ' يوم';
 }
 
-function qCountAr(n) {
-    if (n === 1) return 'سؤال واحد';
-    if (n === 2) return 'سؤالين';
-    if (n >= 3 && n <= 10) return n + ' أسئلة';
-    return n + ' سؤال';
+// جمع عربي بالمصري: 1 → «واحد»، 2 → «اتنين»، 3-10 → «N + جمع»، 11+ → «N + مفرد»
+const AR_FORMS = {
+    q: ['سؤال واحد', 'سؤالين', 'أسئلة', 'سؤال'],
+    lec: ['محاضرة واحدة', 'محاضرتين', 'محاضرات', 'محاضرة'],
+    card: ['كارت واحد', 'كارتين', 'كروت', 'كارت'],
+    pt: ['نقطة واحدة', 'نقطتين', 'نقط', 'نقطة'],
+    miss: ['غلطة واحدة', 'غلطتين', 'غلطات', 'غلطة'],
+    task: ['مهمة واحدة', 'مهمتين', 'مهام', 'مهمة'],
+    res: ['نتيجة واحدة', 'نتيجتين', 'نتايج', 'نتيجة'],
+    time: ['مرة واحدة', 'مرتين', 'مرات', 'مرة'],
+    sec: ['ثانية واحدة', 'ثانيتين', 'ثواني', 'ثانية'],
+    min: ['دقيقة واحدة', 'دقيقتين', 'دقايق', 'دقيقة'],
+    // صيغ مختصرة للشرايب الضيقة: «كارت» / «كارتين» / «3 كروت»
+    cardS: ['كارت', 'كارتين', 'كروت', 'كارت'],
+    missS: ['غلطة', 'غلطتين', 'غلطات', 'غلطة']
+};
+
+function nAr(v, key) {
+    const f = AR_FORMS[key] || AR_FORMS.q;
+    const num = Number(v) || 0;
+    if (num === 1) return f[0];
+    if (num === 2) return f[1];
+    if (num >= 3 && num <= 10) return num + ' ' + f[2];
+    return num + ' ' + f[3];
 }
 
-function lecCountAr(n) {
-    if (n === 1) return 'محاضرة واحدة';
-    if (n === 2) return 'محاضرتين';
-    if (n >= 3 && n <= 10) return n + ' محاضرات';
-    return n + ' محاضرة';
-}
+function qCountAr(n) { return nAr(n, 'q'); }
+function lecCountAr(n) { return nAr(n, 'lec'); }
 
 function planTasks() {
     const out = [];
@@ -1496,7 +1511,7 @@ async function pollQueue(lec) {
 const MAX_RECORD_MIN = 15;
 const MAX_AUDIO_SEC = MAX_RECORD_MIN * 60;
 
-function fmtLimit() { return MAX_RECORD_MIN + ' دقيقة'; }
+function fmtLimit() { return nAr(MAX_RECORD_MIN, 'min'); }
 
 async function sha256Hex(input) {
     try {
@@ -1882,7 +1897,7 @@ function viewHome() {
             <span class="dh-row-ic">${c.pts}</span>
             <span class="dh-row-col">
                 <span class="dh-row-t">${rich(lecTitle(l))}</span>
-                <span class="dh-row-m">${c.pts} نقطة · ${c.cards} كارت · ${c.qs} سؤال</span>
+                <span class="dh-row-m">${nAr(c.pts, 'pt')} · ${nAr(c.cards, 'card')} · ${nAr(c.qs, 'q')}</span>
             </span>
             <span class="dh-chev">›</span>
         </button>`;
@@ -1893,13 +1908,13 @@ function viewHome() {
     const off = C * (1 - Math.min(100, Math.max(0, pct)) / 100);
     let heroSub;
     if (!st.tasks) heroSub = 'لسه مفيش مهام. سجّل محاضرة والخطة هتتعمل لوحدها.';
-    else if (!st.done) heroSub = 'فاضل ' + st.tasks + ' مهمة في الخطة. خلّص واحدة والرقم بيتحرك.';
-    else heroSub = 'خلصت ' + st.done + ' من ' + st.tasks + ' مهمة' + (st.days === null ? '' : ' · فاضل ' + st.days + ' يوم للامتحان');
+    else if (!st.done) heroSub = 'فاضل ' + nAr(st.tasks, 'task') + ' في الخطة. خلّص واحدة والرقم بيتحرك.';
+    else heroSub = 'خلصت ' + st.done + ' من ' + nAr(st.tasks, 'task') + (st.days === null ? '' : ' · فاضل ' + daysAr(st.days) + ' للامتحان');
     const srsOv = srsOverview();
     const todayN = todayReview();
     const todayTotal = todayN.cardsDue + todayN.mistakesDue;
     const todayLabel = todayTotal
-        ? 'مراجعة النهارده · ' + [todayN.cardsDue ? todayN.cardsDue + ' كارت' : '', todayN.mistakesDue ? todayN.mistakesDue + ' غلط' : ''].filter(Boolean).join(' + ')
+        ? 'مراجعة النهارده · ' + [todayN.cardsDue ? nAr(todayN.cardsDue, 'cardS') : '', todayN.mistakesDue ? nAr(todayN.mistakesDue, 'missS') : ''].filter(Boolean).join(' + ')
         : (todayN.cardsFresh ? 'ابدأ مراجعة الكروت' : '');
     const srsChip = todayLabel ? `<button class="dh-chip" data-action="today-start">${todayLabel}</button>` : '';
     const mk = mistakeStats();
@@ -1921,7 +1936,7 @@ function viewHome() {
     const staleCard = stale.length ? `<div class="dh-cap"><span>ماتفتحتش من ${daysAr(STALE_DAYS)}</span><span>${stale.length}</span></div>${staleRows}` : '';
 
     const quotaLine = state.quota
-        ? 'استخدامك النهارده: ' + state.quota.used + ' من ' + state.quota.limit + ' محاضرات'
+        ? 'استخدامك النهارده: ' + state.quota.used + ' من ' + nAr(state.quota.limit, 'lec')
         : 'الحد المجاني بيتحسب أول ما تفرّغ محاضرة';
 
     return `
@@ -2603,9 +2618,9 @@ function viewLecture(lec) {
                     <div class="col" style="gap:4px">
                         <span class="small">• العنوان: ${rich(lec.title || '')}</span>
                         <span class="small">• الملخص (${String((d && d.summary) || '').length} حرف)</span>
-                        <span class="small">• أهم النقاط: ${((d && d.key_points) || []).length} نقطة</span>
-                        <span class="small">• الكروت: ${((d && d.flashcards) || []).length} كارت</span>
-                        <span class="small">• الأسئلة: ${((d && d.questions) || []).length} سؤال</span>
+                        <span class="small">• أهم النقاط: ${nAr(((d && d.key_points) || []).length, 'pt')}</span>
+                        <span class="small">• الكروت: ${nAr(((d && d.flashcards) || []).length, 'card')}</span>
+                        <span class="small">• الأسئلة: ${nAr(((d && d.questions) || []).length, 'q')}</span>
                         <span class="small">• جداول المقارنة: ${((d && d.tables) || []).length} جدول</span>
                     </div>
                     <span class="small" style="color:#0E7C6B">التفريغ الكامل والتسجيل الصوتي مش بيتنقلوا — بيفضلوا على جهازك.</span>
@@ -2696,7 +2711,7 @@ function viewLecture(lec) {
             const se = srsEntry(state.route.id, i);
             const srsLine = !se
                 ? 'لسه ماتراجعش'
-                : (se.due <= todayISO() ? 'مستحق النهارده · اتراجع ' + se.n + ' مرة' : 'بيرجع لك بعد ' + srsDaysBetween(todayISO(), se.due) + ' يوم · اتراجع ' + se.n + ' مرة');
+                : (se.due <= todayISO() ? 'مستحق النهارده · اتراجع ' + nAr(se.n, 'time') : 'بيرجع لك بعد ' + daysAr(srsDaysBetween(todayISO(), se.due)) + ' · اتراجع ' + nAr(se.n, 'time'));
             body = `
             <div class="flashcard">
                 <div class="counter"><span>${i + 1} من ${cards.length}</span><span>${state.ui.flipped ? 'الإجابة' : 'سؤال'}</span></div>
@@ -2770,7 +2785,7 @@ function viewLecture(lec) {
             body = `${lecBank}${oralCard}<div class="card sand">
                 <div class="col" style="gap:10px">
                     <span class="bold" style="font-size:15px">امتحنّي</span>
-                    <span class="small muted">${qs.length} سؤال على المحاضرة، سؤال ورا سؤال، وتصحيح على طول.</span>
+                    <span class="small muted">${nAr(qs.length, 'q')} على المحاضرة، سؤال ورا سؤال، وتصحيح على طول.</span>
                     <button class="btn" data-action="quiz-start">ابدأ الامتحان</button>
                     <button class="btn ghost" data-action="oral-start">امتحنّي بصوتي</button>
                     <span class="small muted">تجاوب بصوتك، والتطبيق يسمعك ويقولك الغلط فين.</span>
@@ -2931,7 +2946,7 @@ function viewLecture(lec) {
             <input id="trfind" placeholder="دوّر جوه النص…" value="${esc(find)}" style="flex:1 1 auto;width:0;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;background:var(--paper);box-sizing:border-box" />
             <button class="btn ghost" data-action="tr-copy" data-id="${lec.id}" style="flex:0 0 auto;width:auto;min-width:66px;padding:11px 14px;white-space:nowrap">انسخ</button>
         </div>
-        ${find ? `<div class="small muted" style="margin:0 2px 8px">${hits ? hits + ' نتيجة' : 'مفيش نتيجة للنص ده'}</div>` : ''}
+        ${find ? `<div class="small muted" style="margin:0 2px 8px">${hits ? nAr(hits, 'res') : 'مفيش نتيجة للنص ده'}</div>` : ''}
         ${chunks.length > 1 ? `<div class="card">${shown}</div>` : shown}`;
         if (lec.rawText) {
             body += `<details class="card" style="margin-top:10px;padding:10px 12px">
@@ -3073,14 +3088,14 @@ function viewLibrary() {
     const noYear = ready.filter((l) => !normYear(l.year)).length;
     const blocks = keys.map((k) => `
         <div class="row" style="margin:16px 2px 8px;justify-content:space-between;align-items:center">
-            <span class="row" style="gap:6px"><span class="bold" style="font-size:13.5px">${rich(k)}</span><span class="small muted">${groups[k].length} محاضرة</span></span>
+            <span class="row" style="gap:6px"><span class="bold" style="font-size:13.5px">${rich(k)}</span><span class="small muted">${nAr(groups[k].length, 'lec')}</span></span>
             <button class="btn small ghost" data-action="group-open" data-subject="${esc(k)}">مذاكرة جماعية</button>
         </div>
         ${groups[k].map((l) => `
             <button class="card lecture-item" data-action="open" data-id="${l.id}" style="margin-bottom:8px;width:100%">
                 <span class="col">
                     <span class="name">${rich(lecTitle(l))}</span>
-                    <span class="small muted">${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)} · ${lecCounts(l).pts} نقطة${normYear(l.year) ? '' : ' · من غير فرقة'}</span>
+                    <span class="small muted">${l.durationSec ? fmtClock(l.durationSec) : todayLabel(l.createdAt)} · ${nAr(lecCounts(l).pts, 'pt')}${normYear(l.year) ? '' : ' · من غير فرقة'}</span>
                 </span>
                 ${statusPill(l)}
             </button>`).join('')}
@@ -3096,7 +3111,7 @@ function viewLibrary() {
             </span>
             <span class="btn small ghost">افتح</span>
         </button>
-        ${ready.length ? (noYear ? `<p class="hint" style="margin:2px 2px 10px">${noYear} محاضرة اتسجلت من غير فرقة — بتظهر عادي تحت موادها. اختار فرقتك من حسابي عشان الفرقة تتحفظ مع المحاضرات الجديدة.</p>` : '') + blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
+        ${ready.length ? (noYear ? `<p class="hint" style="margin:2px 2px 10px">${nAr(noYear, 'lec')} اتسجلت من غير فرقة — بتظهر عادي تحت موادها. اختار فرقتك من حسابي عشان الفرقة تتحفظ مع المحاضرات الجديدة.</p>` : '') + blocks : '<div class="empty">لسه مفيش محاضرات جاهزة. سجّل محاضرة أو ارفع PDF وابدأ.</div>'}
     </div>
     ${bottomNav('library')}`;
 }
@@ -3147,7 +3162,7 @@ function viewPlan() {
     const srsList = srs.due.slice(0, 6).map((x) => `
         <button class="card row" data-action="open-at" data-id="${esc(x.lec)}" data-tab="cards" data-i="${x.i}" style="width:100%;text-align:right;margin-bottom:8px">
             <span class="col" style="gap:2px">
-                <span class="small muted">كارت · ${rich(x.title)}${x.e.n ? ' · اتراجع ' + x.e.n + ' مرة' : ''}</span>
+                <span class="small muted">كارت · ${rich(x.title)}${x.e.n ? ' · اتراجع ' + nAr(x.e.n, 'time') : ''}</span>
                 <span dir="auto" style="font-size:13.5px;line-height:1.8">${rich(String(x.card.q || '').slice(0, 110))}</span>
             </span>
             <span class="btn small ghost">راجع</span>
@@ -3185,14 +3200,14 @@ function viewPlan() {
             ${weak.length ? `<div class="col" style="gap:6px;margin-top:12px">
                 <span class="small muted">أضعف محاضراتك</span>
                 ${weak.map((w) => `<button class="row pre-exam-weak" data-action="open" data-id="${w.id}">
-                    <span style="font-size:13px">${rich(w.title)}</span><span class="small muted">${w.n} غلط</span>
+                    <span style="font-size:13px">${rich(w.title)}</span><span class="small muted">${nAr(w.n, 'miss')}</span>
                 </button>`).join('')}
             </div>` : ''}
             <div class="row" style="gap:8px;margin-top:12px">
                 <button class="btn" data-action="today-start" style="flex:1">راجع المستحق</button>
                 <button class="btn ghost" data-action="nav" data-to="mixed" style="flex:1">امتحان شامل</button>
             </div>
-            <button class="cram-link" data-action="nav" data-to="cram">ورقة آخر ليلة · ${mistakeItems().length} نقطة ←</button>
+            <button class="cram-link" data-action="nav" data-to="cram">ورقة آخر ليلة · ${nAr(mistakeItems().length, 'pt')} ←</button>
         </div>`;
     })() : '';
 
@@ -3223,22 +3238,22 @@ function viewPlan() {
                     <input id="examyear" class="date-f" type="number" inputmode="numeric" min="2024" max="2040" placeholder="السنة" value="${ep.y || ''}" aria-label="السنة" style="flex:0 0 96px" />
                 </div>
                 <p class="hint" style="margin:6px 2px 0">اليوم / الشهر / السنة</p>
-                ${left === null ? `<span class="small muted">${ep.y && ep.m && ep.d ? 'التاريخ ده مش موجود. راجع اليوم والشهر.' : 'لسه محددتش التاريخ.'}</span>` : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${left} يوم · ${pending.length} مهمة لسه · خلّصت ${doneCount}</span>`)}
+                ${left === null ? `<span class="small muted">${ep.y && ep.m && ep.d ? 'التاريخ ده مش موجود. راجع اليوم والشهر.' : 'لسه محددتش التاريخ.'}</span>` : (left < 0 ? '<span class="small muted">التاريخ ده فات.</span>' : `<span class="small muted">فاضل ${daysAr(left)} · ${nAr(pending.length, 'task')} لسه · خلّصت ${doneCount}</span>`)}
             </div>
         </div>
 
         ${preExam}
         ${postExam}
 
-        <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مراجعة متباعدة</span><span class="small muted">${srs.due.length} مستحق · ${srs.fresh.length} لسه ماتراجعش</span></div>
+        <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مراجعة متباعدة</span><span class="small muted">${nAr(srs.due.length, 'card')} مستحق · ${nAr(srs.fresh.length, 'card')} لسه ماتراجعش</span></div>
         ${(srs.due.length || srs.fresh.length) ? '<button class="btn" data-action="nav" data-to="review" style="width:100%;margin-bottom:8px">راجع الكروت ورا بعض</button>' : ''}
-        ${srsList || `<div class="card"><span class="small muted">مفيش كارت مستحق النهارده.${srs.fresh.length ? ' عندك ' + srs.fresh.length + ' كارت لسه ماتراجعش — افتح محاضرة وابدأ من تاب «كروت».' : ''}</span></div>`}
+        ${srsList || `<div class="card"><span class="small muted">مفيش كارت مستحق النهارده.${srs.fresh.length ? ' عندك ' + nAr(srs.fresh.length, 'card') + ' لسه ماتراجعش — افتح محاضرة وابدأ من تاب «كروت».' : ''}</span></div>`}
 
-        ${lastDone ? `<div class="card row"><span class="small muted">خلّصت ${doneCount} من ${all.length} مهمة</span><button class="btn small ghost" data-action="plan-undo" data-key="${esc(lastDone.key)}">تراجع عن آخر مهمة</button></div>` : ''}
+        ${lastDone ? `<div class="card row"><span class="small muted">خلّصت ${doneCount} من ${nAr(all.length, 'task')}</span><button class="btn small ghost" data-action="plan-undo" data-key="${esc(lastDone.key)}">تراجع عن آخر مهمة</button></div>` : ''}
         ${days && todayTasks.length ? `
-            <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مهام النهارده</span><span class="small muted">${todayTasks.length} مهمة</span></div>
+            <div class="row" style="margin:16px 2px 8px"><span class="bold" style="font-size:13.5px">مهام النهارده</span><span class="small muted">${nAr(todayTasks.length, 'task')}</span></div>
             ${todayList}
-            <div class="card"><span class="small muted">بكرة: ${tomorrowCount} مهمة${left !== null && left <= 1 ? ' (الامتحان قرب، راجع الكروت بس)' : ''}</span></div>
+            <div class="card"><span class="small muted">بكرة: ${nAr(tomorrowCount, 'task')}${left !== null && left <= 1 ? ' (الامتحان قرب، راجع الكروت بس)' : ''}</span></div>
         ` : (days && !pending.length ? '<div class="empty">كل المهام خلصت. راجع الكروت قبل الامتحان.</div>' : (days ? '<div class="empty">لسه مفيش محاضرات جاهزة تعمل عليها خطة.</div>' : ''))}
     </div>
     ${bottomNav('home')}`;
@@ -3316,7 +3331,7 @@ function maybeAutoCollege(r) {
 }
 
 function sharedCounts(it) {
-    return 'اتشافت ' + (it.views || 0) + ' مرة · اتحملت ' + (it.opens || 0) + ' مرة';
+    return 'اتشافت ' + nAr(it.views || 0, 'time') + ' · اتحملت ' + nAr(it.opens || 0, 'time');
 }
 
 function viewCollege() {
@@ -3359,7 +3374,7 @@ function viewCollege() {
         <button class="card lecture-item" data-action="lib-open" data-id="${it.id}" style="width:100%;margin-bottom:8px;text-align:right">
             <span class="col">
                 <span class="name">${rich(it.title)}</span>
-                <span class="small muted">${it.subject ? esc(it.subject) + ' · ' : ''}${it.points || 0} نقطة · ${it.cards || 0} كارت · ${it.questions || 0} سؤال</span>
+                <span class="small muted">${it.subject ? esc(it.subject) + ' · ' : ''}${nAr(it.points || 0, 'pt')} · ${nAr(it.cards || 0, 'card')} · ${nAr(it.questions || 0, 'q')}</span>
                 <span class="small" style="color:#0E7C6B">${sharedCounts(it)}</span>
             </span>
             <span class="btn small ghost">افتح</span>
@@ -3369,7 +3384,7 @@ function viewCollege() {
     if (editing) body = setup;
     else if (sh.loading && items === null) body = '<div class="empty">بنجيب محاضرات كليتك…</div>';
     else if (sh.error) body = `<div class="card" style="border-color:#F0C9C4;background:var(--red-soft)"><div class="col" style="gap:8px"><span class="small" style="color:var(--red)">${esc(sh.error)}</span><button class="btn small" data-action="lib-retry">جرّب تاني</button></div></div>`;
-    else if (shown.length) body = chips + `<div class="small muted" style="margin:0 2px 8px">${shown.length} محاضرة مشتركة</div>` + list;
+    else if (shown.length) body = chips + `<div class="small muted" style="margin:0 2px 8px">${nAr(shown.length, 'lec')} مشتركة</div>` + list;
     else body = chips + `<div class="col" style="gap:10px">
         <div class="card sand">
             <div class="col" style="gap:8px">
@@ -3579,7 +3594,7 @@ function viewExam() {
     const mock = mockItems.length ? `<div class="card">
         <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
             <span class="bold" style="font-size:14px">امتحان تجريبي على نفس النمط</span>
-            <span class="small muted">${answeredN ? rightN + ' صح من ' + answeredN : mockItems.length + ' سؤال'}</span>
+            <span class="small muted">${answeredN ? rightN + ' صح من ' + answeredN : nAr(mockItems.length, 'q')}</span>
         </div>
         <ol class="sheet-list exam-questions" role="list">${mockItems.map((q, i) => {
             const picked = picks[i];
@@ -3703,7 +3718,7 @@ function viewSearch() {
     return `${topbar('بحث في محاضراتك')}
     <div class="screen">
         <input id="searchinput" placeholder="اكتب كلمة… مثلاً sodium channels" value="${esc(q)}" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;background:var(--paper);box-sizing:border-box" />
-        ${q ? (hits.length ? `<div class="small muted" style="margin:12px 2px">${hits.length} نتيجة في ${state.lectures.filter((l) => l.status === 'ready').length} محاضرة</div>${list}` : '<div class="empty">مفيش نتائج. جرّب كلمة تانية.</div>')
+        ${q ? (hits.length ? `<div class="small muted" style="margin:12px 2px">${nAr(hits.length, 'res')} في ${nAr(state.lectures.filter((l) => l.status === 'ready').length, 'lec')}</div>${list}` : '<div class="empty">مفيش نتائج. جرّب كلمة تانية.</div>')
         : searchHints()}
     </div>
     ${bottomNav('search')}`;
@@ -5014,7 +5029,7 @@ document.addEventListener('click', async (e) => {
         r.index++;
         r.revealed = false;
         render();
-        toast(result.iv === 1 ? 'الكارت هيرجع لك بكرة' : 'الكارت هيرجع لك بعد ' + result.iv + ' يوم');
+        toast(result.iv === 1 ? 'الكارت هيرجع لك بكرة' : 'الكارت هيرجع لك بعد ' + daysAr(result.iv));
     } else if (a === 'plan-done' || a === 'plan-undo') {
         if (a === 'plan-undo') delete state.plan.done[btn.dataset.key];
         else state.plan.done[btn.dataset.key] = Date.now();
@@ -5048,7 +5063,7 @@ document.addEventListener('click', async (e) => {
         const cards = ((lec && lec.data) || {}).flashcards || [];
         const i = Math.min(state.ui.cardIndex, Math.max(0, cards.length - 1));
         const e = srsRate(state.route.id, i, btn.dataset.g || 'mid');
-        toast(e.iv === 1 ? 'تمام. الكارت هيرجع لك بكرة' : 'تمام. الكارت هيرجع لك بعد ' + e.iv + ' يوم');
+        toast(e.iv === 1 ? 'تمام. الكارت هيرجع لك بكرة' : 'تمام. الكارت هيرجع لك بعد ' + daysAr(e.iv));
         if (i < cards.length - 1) state.ui.cardIndex = i + 1;
         state.ui.flipped = false;
         render();
