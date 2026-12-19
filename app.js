@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.47';
+const APP_VERSION = '0.41.48';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -94,6 +94,13 @@ function rich(text) {
     out += esc(s.slice(last));
     // «الـ» لازم تفضل ملزوقة بالكلمة اللي بعدها، مش تنزل لوحدها آخر السطر
     return out.replace(/\u0627\u0644\u0640 /g, '\u0627\u0644\u0640\u00A0');
+}
+
+function fmtElapsed(ms) {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ':' + String(s).padStart(2, '0');
 }
 
 function fmtClock(sec) {
@@ -286,7 +293,8 @@ function viewMixed() {
             body = `<div class="card">
                 <div class="row" style="justify-content:space-between;margin-bottom:8px">
                     <span class="small muted">سؤال ${m.i + 1} من ${m.order.length}</span>
-                    <span class="small muted">${rich(lecTitle(found.lec))}</span>
+                    <span class="small muted" id="mx-time" style="font-variant-numeric:tabular-nums">${fmtElapsed(Date.now() - (m.startedAt || Date.now()))}</span>
+                    <span class="small muted mx-lec">${rich(lecTitle(found.lec))}</span>
                 </div>
                 <div class="bold" dir="${dirOf(q.q)}" style="font-size:14.5px;line-height:1.8;margin-bottom:10px">${rich(q.q)}</div>
                 <div class="col" style="gap:8px">
@@ -329,6 +337,7 @@ function viewMixed() {
             <span class="small muted">${m.weak ? 'نتيجة امتحان أضعف محاضراتك' : 'نتيجة الامتحان الشامل'}</span>
             <span class="title" style="margin:0">${m.score} من ${total}</span>
             <span class="small muted">${pct}% · ${msg}</span>
+            ${m.elapsedMs ? `<span class="small muted">الوقت ${fmtElapsed(m.elapsedMs)} · ${Math.round(m.elapsedMs / 1000 / Math.max(1, total))} ثانية للسؤال في المتوسط</span>` : ''}
             <div class="row" style="gap:8px;width:100%;margin-top:6px">
                 <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#0E7C6B">${m.score}</span><span class="small muted">صح</span></span>
                 <span class="col" style="flex:1;align-items:center;gap:2px"><span class="bold" style="font-size:17px;color:#B4443A">${total - m.score}</span><span class="small muted">غلط</span></span>
@@ -359,7 +368,7 @@ function viewMixed() {
             <div class="col" style="gap:10px">
                 <span class="bold" style="font-size:15px">امتحان على كل المحاضرات</span>
                 <span class="small muted">${pool.length} سؤال من ${lecCount} محاضرة، بترتيب عشوائي. أي غلطة بتروح على بنك الأخطاء لوحدها.</span>
-                <button class="btn" data-action="mixed-start" data-n="10">${pool.length > 10 ? 'امتحان سريع (10 أسئلة)' : 'ابدأ (' + pool.length + ' سؤال)'}</button>
+                <button class="btn" data-action="mixed-start" data-n="10">${pool.length > 10 ? 'امتحان سريع (10 أسئلة)' : 'ابدأ (' + qCountAr(pool.length) + ')'}</button>
                 ${pool.length > 10 ? `<button class="btn ghost" data-action="mixed-start" data-n="0">كل الأسئلة (${pool.length})</button>` : ''}
                 ${weakPool.length >= 4 ? `<button class="btn ghost" data-action="mixed-start" data-n="10" data-mode="weak">امتحان على أضعف محاضراتك (${qCountAr(Math.min(10, weakPool.length))})</button>` : ''}
             </div>
@@ -4738,6 +4747,25 @@ function render() {
         const t = document.getElementById('timer');
         if (t) t.textContent = fmtClock((Date.now() - state.rec.startedAt) / 1000);
     }
+    mixedClock();
+}
+
+// ساعة الامتحان الشامل: بتحدّث الرقم بس، من غير ما تعيد رسم الشاشة
+let mxTick = null;
+function mixedClock() {
+    const m = state.ui.mixed;
+    const running = !!(m && m.on && !m.done);
+    if (!running) {
+        if (mxTick) { clearInterval(mxTick); mxTick = null; }
+        return;
+    }
+    if (mxTick) return;
+    mxTick = setInterval(() => {
+        const el = document.getElementById('mx-time');
+        const mm = state.ui.mixed;
+        if (!el || !mm || !mm.on || mm.done) { clearInterval(mxTick); mxTick = null; return; }
+        el.textContent = fmtElapsed(Date.now() - (mm.startedAt || Date.now()));
+    }, 1000);
 }
 
 /* ---------------- actions ---------------- */
@@ -5055,7 +5083,7 @@ document.addEventListener('click', async (e) => {
         if (!pool.length) { toast('مفيش أسئلة في محاضراتك لسه.'); return; }
         const n = Number(btn.dataset.n) || 0;
         const picked = mixedShuffle(pool).slice(0, n > 0 ? Math.min(n, pool.length) : pool.length);
-        state.ui.mixed = { on: true, i: 0, picked: null, score: 0, done: false, missed: [], weak, order: picked.map((x) => ({ lecId: x.lecId, qi: x.qi })) };
+        state.ui.mixed = { on: true, i: 0, picked: null, score: 0, done: false, missed: [], weak, startedAt: Date.now(), elapsedMs: 0, order: picked.map((x) => ({ lecId: x.lecId, qi: x.qi })) };
         render();
     } else if (a === 'mixed-pick') {
         const m = state.ui.mixed;
@@ -5074,7 +5102,7 @@ document.addEventListener('click', async (e) => {
     } else if (a === 'mixed-next') {
         const m = state.ui.mixed;
         if (!m || !m.on) return;
-        if (m.i + 1 >= m.order.length) m.done = true;
+        if (m.i + 1 >= m.order.length) { m.done = true; m.elapsedMs = Date.now() - (m.startedAt || Date.now()); }
         else { m.i += 1; m.picked = null; }
         render();
     } else if (a === 'bank-start') {

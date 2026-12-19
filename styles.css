@@ -535,3 +535,5 @@ body.toast-on #lulu-wrap { display: none; }
 .cram-a { display: flex; gap: 6px; align-items: baseline; margin-top: 6px; font-size: 13.5px; line-height: 1.8; color: #0E7C6B; }
 .cram-tick { font-weight: 700; }
 .cram-why { margin-top: 6px; font-size: 12.5px; line-height: 1.85; color: var(--ink2); }
+
+.mx-lec { min-width: 0; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
