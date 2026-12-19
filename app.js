@@ -9,7 +9,7 @@ const DAILY_LIMIT = 3;
 // السكربت بيظهر الإعلان جوه الصفحة نفسها، مش في تاب جديد.
 const AD_ZONE = '12444721';
 const AD_VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js';
-const APP_VERSION = '0.41.50';
+const APP_VERSION = '0.41.51';
 const SHARING_PAUSED = 'المشاركة مقفولة مؤقتًا لحد ما يبقى فيه تحقق من عضوية الكلية والفرقة.';
 
 // لستة الإضافات الجديدة: الاسم وتاريخ الإضافة. الشارة «جديد» بتفضل ظاهرة أسبوع بس وبعدين تختفي لوحدها.
@@ -815,7 +815,12 @@ const AR_FORMS = {
     min: ['دقيقة واحدة', 'دقيقتين', 'دقايق', 'دقيقة'],
     // صيغ مختصرة للشرايب الضيقة: «كارت» / «كارتين» / «3 كروت»
     cardS: ['كارت', 'كارتين', 'كروت', 'كارت'],
-    missS: ['غلطة', 'غلطتين', 'غلطات', 'غلطة']
+    missS: ['غلطة', 'غلطتين', 'غلطات', 'غلطة'],
+    // ليبلز الكروت في الرئيسية: الرقم بيتكتب فوق، فالنص لازم يطابق الجمع
+    lecTile: ['محاضرة جاهزة', 'محاضرتين جاهزة', 'محاضرات جاهزة', 'محاضرة جاهزة'],
+    cardTile: ['كارت مراجعة', 'كارتين مراجعة', 'كروت مراجعة', 'كارت مراجعة'],
+    qTile: ['سؤال', 'سؤالين', 'أسئلة', 'سؤال'],
+    dayTile: ['يوم واحد للامتحان', 'يومين للامتحان', 'أيام للامتحان', 'يوم للامتحان']
 };
 
 function nAr(v, key) {
@@ -825,6 +830,15 @@ function nAr(v, key) {
     if (num === 2) return f[1];
     if (num >= 3 && num <= 10) return num + ' ' + f[2];
     return num + ' ' + f[3];
+}
+
+function nLabel(v, key) {
+    const f = AR_FORMS[key] || AR_FORMS.q;
+    const num = Number(v) || 0;
+    if (num === 1) return f[0];
+    if (num === 2) return f[1];
+    if (num >= 3 && num <= 10) return f[2];
+    return f[3];
 }
 
 function qCountAr(n) { return nAr(n, 'q'); }
@@ -892,8 +906,8 @@ function dashPeriodRange(p) {
 }
 function dashPeriodLabel(p) {
     if (p === 'day') return 'النهارده';
-    if (p === 'month') return 'آخر ٣٠ يوم';
-    return 'آخر ٧ أيام';
+    if (p === 'month') return 'آخر 30 يوم';
+    return 'آخر 7 أيام';
 }
 function dashStats(period) {
     const ready = readyLectures();
@@ -1982,10 +1996,10 @@ function viewHome() {
 
             <div class="dh-cap"><span>أرقامك</span><span>${dashPeriodLabel(period)}</span></div>
             <div class="dh-grid">
-                <div class="dh-tile t1"><span class="dh-n">${st.per.lec}</span><span class="dh-l">محاضرة جاهزة</span></div>
-                <div class="dh-tile t2"><span class="dh-n">${st.per.cards}</span><span class="dh-l">كارت مراجعة</span></div>
-                <div class="dh-tile t3"><span class="dh-n">${st.per.qs}</span><span class="dh-l">سؤال</span></div>
-                <div class="dh-tile t4"><span class="dh-n">${st.days === null ? '—' : st.days}</span><span class="dh-l">${st.days === null ? 'حدّد تاريخ الامتحان' : 'يوم للامتحان'}</span></div>
+                <div class="dh-tile t1"><span class="dh-n">${st.per.lec}</span><span class="dh-l">${nLabel(st.per.lec, 'lecTile')}</span></div>
+                <div class="dh-tile t2"><span class="dh-n">${st.per.cards}</span><span class="dh-l">${nLabel(st.per.cards, 'cardTile')}</span></div>
+                <div class="dh-tile t3"><span class="dh-n">${st.per.qs}</span><span class="dh-l">${nLabel(st.per.qs, 'qTile')}</span></div>
+                <div class="dh-tile t4"><span class="dh-n">${st.days === null ? '—' : st.days}</span><span class="dh-l">${st.days === null ? 'حدّد تاريخ الامتحان' : nLabel(st.days, 'dayTile')}</span></div>
             </div>
 
             <div class="dh-chips">
